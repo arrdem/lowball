@@ -1,0 +1,36 @@
+# Hand-maintained catalog entries for parts SPEC never published.
+#
+# A proxy is defined as a scale on a part that SPEC *did* publish, with its
+# own log-space spread added on top of the base part's. Every number here is
+# a prior: wide, written down, and meant to be replaced by measurement
+# (`lowball calibrate`), not tuned until the output looks right.
+
+[[proxy]]
+name = "AMD Ryzen 7 5700G"
+of = "AMD Ryzen 7 5800X"
+cores = 8
+threads = 16
+year = 2021
+tdp_w = 65
+# Same Zen 3 cores as the 5800X with half the L3 (16 MB vs 32 MB) and a
+# slightly lower boost clock; published multi-threaded compile comparisons put
+# it roughly 10-15% behind. The 5800X itself has a single SPEC result, so this
+# anchor is the widest interval in the whole model until it is measured.
+scale = 0.88
+sd = 0.07
+note = "fleet anchor; prior pending calibration"
+
+[[proxy]]
+name = "AMD Ryzen Threadripper 7970X"
+of = "AMD Ryzen 9 7950X"
+cores = 32
+threads = 64
+year = 2023
+tdp_w = 350
+# Zen 4 like the 7950X, twice the cores and four DDR5 channels instead of two,
+# but a lower all-core clock. Deliberately NOT proxied from EPYC 9374F (also
+# 32c Zen 4): its 12-channel memory and 256 MB L3 inflate gcc_r far beyond
+# what a 4-channel part reaches.
+scale = 1.75
+sd = 0.15
+note = "bignode; prior pending calibration"

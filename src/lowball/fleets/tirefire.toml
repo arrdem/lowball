@@ -1,0 +1,81 @@
+# The tirefire fleet, as of 2026-11-23, and the assumptions used to price
+# candidates against it. Hardware facts were read off the machines
+# (/proc/cpuinfo, /sys/class/net/*/speed, lsblk); anything marked "prior" is
+# an estimate awaiting measurement.
+
+# One fleet-node equivalent (FNE) is the compile throughput of one node of
+# this class. Every appraisal is expressed in FNEs.
+anchor = "fleet"
+
+[economics]
+usd_per_kwh = 0.15        # prior: set to the actual tariff
+duty_cycle = 0.30         # prior: fraction of hours spent at full load
+horizon_years = 3         # TCO window
+
+[slotting]
+# Mirrors ops/buildbarn: two logical CPUs and ~3.8 GiB per action slot.
+threads_per_slot = 2
+gib_per_slot = 3.8
+os_reserve_gib = 1.5      # 32 GiB physical -> ~30.7 GiB allocatable
+socket_efficiency = 0.92  # prior: dual-socket scaling vs 2x one socket
+socket_efficiency_sd = 0.04
+
+[power]
+# SPECpower systems are tuned and stripped (few DIMMs, one PSU, no spinning
+# disks). A used eBay server idles well above its SPECpower twin. These
+# multipliers are priors, applied on top of the SPECpower model.
+idle_bias = 1.8
+idle_bias_sd = 0.25
+load_bias = 1.15
+load_bias_sd = 0.10
+watts_per_dimm = 3.0
+watts_per_hdd = 6.0
+watts_per_ssd = 2.0
+# For parts with only a TDP (desktop proxies): wall load ~= TDP x factor +
+# platform, idle ~= platform.
+tdp_load_factor = 1.35
+desktop_platform_w = 20.0
+
+[topup]
+# Used-market prices for making a listing whole. Priors; DRAM prices move.
+ssd_usd = 40.0            # one used SATA/NVMe SSD for worker scratch
+[topup.ram_usd_per_gb]
+ddr3 = 0.5
+ddr4 = 1.0
+ddr4-rdimm = 0.6
+ddr5 = 3.0
+unknown = 1.0
+
+[[node]]
+name = "fleet"
+role = "buildbarn"
+hosts = ["node-1", "node-2", "node-3", "node-4", "node-5"]
+cpu = "AMD Ryzen 7 5700G"
+sockets = 1
+ram_gib = 32
+nic_gbps = 2.5
+slots = 8
+board = "Gigabyte A520I AC / AB350N-Gaming WIFI (mini-ITX)"
+storage = "6 TB HDD + 1-2 TB SATA SSD + NVMe (1 TB SN850X or 32 GB Optane)"
+watts_idle = 30           # prior: ITX 5700G + spinning 6 TB disk
+watts_load = 105          # prior: 88 W PPT + platform
+
+[[node]]
+name = "bignode"
+role = "buildbarn-fat"
+hosts = ["bignode"]
+cpu = "AMD Ryzen Threadripper 7970X"
+sockets = 1
+ram_gib = 128
+nic_gbps = 2.5
+slots = 16                # half the machine by policy; see ops/buildbarn
+board = "ASUS Pro WS TRX50-SAGE WIFI"
+storage = "2 TB Samsung 9100 PRO"
+watts_idle = 120          # prior
+watts_load = 450          # prior
+
+[[node]]
+name = "nas"
+role = "llm"              # the NAS; an LLM host, not a CI node
+hosts = ["nas"]
+gpu = "RTX PRO 6000 (96 GB)"
