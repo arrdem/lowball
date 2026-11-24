@@ -46,8 +46,40 @@ the fleet node scores exactly 1.00 FNE against itself.
 
 **Known gaps.** Desktop CPUs outside `extras.toml` do not resolve; they are
 flagged, not guessed. Every value marked `prior` in the fleet and extras files
-is an estimate awaiting measurement — notably the anchor (5700G ~ 0.88 x 5800X)
-and the power bias multipliers.
+is an estimate awaiting measurement — notably the anchor's place on the SPEC
+scale (5700G ~ 0.88 x 5800X) and the power bias multipliers.
+
+## Calibration
+
+The model is checked against our own machines with two instruments
+(`calibrate.py` explains why neither is enough alone):
+
+- `lowball bench` times a fixed, generated C compile workload at full
+  occupancy. It is stdlib-only, so it runs on a build node over ssh:
+  `ssh root@NODE python3 - --json < projects/lowball/src/lowball/bench.py`.
+- `lowball calibrate --prometheus http://prometheus:9090 --days 7` reads the
+  cluster's Prometheus: each worker's speed as the median of *same-day*
+  seconds-per-action ratios against the fleet (absolute times swing 4-5x with
+  the day's workload mix), FNE as configured per node class, slot
+  utilisation, outliers among identical siblings, and queue wait per
+  scheduler class. Keep `--days` inside one slot configuration. Without
+  Prometheus, `lowball calibrate DUMP...` does the per-worker part from
+  bb_worker dumps (`curl http://<worker-pod-ip>:9980/metrics`).
+
+Results are recorded under `[calibration]` in the fleet file, and
+`test_bundle` holds the model to the measured bignode/fleet ratio. The first
+calibration (2026-11-23) measured bignode at 5.2 FNE, against 3.7 from the
+uncalibrated proxy, and found node-1 thermally throttling (95 C, ~45%
+slower per action than its siblings).
+
+Capacity is not only FNE. The fleet's slots are mostly idle (about a quarter
+busy on average), but during bursts standard actions spend half their time
+queued, and isolated actions, which run one per node, spend 90% of it queued.
+Isolated capacity scales with node count, which FNE does not measure.
+
+This calibrates ratios *within* the fleet. Where the anchor sits on the SPEC
+scale, and so every candidate's FNE, still rests on the 5800X proxy prior;
+benching a machine with a published SPEC part would pin it.
 
 ## Rebuilding the catalog
 
@@ -117,4 +149,6 @@ extension's options.
 - `lowball fleet` — appraise our own nodes; a sanity check on the anchor.
 - `lowball serve` — the capture service and board.
 - `lowball fixture <item-id> --out DIR` — dump a captured page as a test fixture.
+- `lowball bench` — time the compile workload on this machine.
+- `lowball calibrate DUMP...` — compare workers from bb_worker metrics dumps.
 - `lowball import-spec` — rebuild a catalog bundle.

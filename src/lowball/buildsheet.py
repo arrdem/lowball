@@ -75,11 +75,14 @@ class Fleet:
     slotting: dict
     power: dict
     topup: dict
+    calibration: dict = field(default_factory=dict)
 
     @classmethod
     def from_data(cls, d: dict, name: str = "?") -> "Fleet":
         anchor = next(n for n in d["node"] if n["name"] == d["anchor"])
-        return cls(name, anchor, d["node"], d["economics"], d["slotting"], d["power"], d["topup"])
+        return cls(
+            name, anchor, d["node"], d["economics"], d["slotting"], d["power"], d["topup"], d.get("calibration", {})
+        )
 
     @classmethod
     def load(cls, name: str = "tirefire") -> "Fleet":

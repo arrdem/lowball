@@ -79,3 +79,33 @@ name = "nas"
 role = "llm"              # the NAS; an LLM host, not a CI node
 hosts = ["nas"]
 gpu = "RTX PRO 6000 (96 GB)"
+
+# Measurements of the fleet itself (`lowball bench`, `lowball calibrate`).
+# test_bundle holds the model to `bench_ratio`: if a catalog or proxy change
+# moves the model's bignode/fleet ratio away from it, the test fails.
+[calibration]
+date = "2026-11-23"
+# Full-occupancy compile throughput (compiles/s), best of the runs taken while
+# CI was live on every machine (load 4-7 on 16-thread nodes, ~10 on bignode).
+bench = { "node-3" = 8.726, "node-5" = 8.431, "bignode" = 45.267 }
+bench_cc = { "fleet" = "GCC 15.2.1", "bignode" = "GCC 16.2.1" }
+bench_ratio = { "bignode" = 5.19 }
+# Mean Running-stage seconds per successful action over each worker pod's
+# lifetime (2-3 days), from bb_worker's :9980 metrics. node-1 is ~45%
+# slower than its identical siblings and was at Tctl 95 C under load 4 (others
+# 41-58 C): it is thermally throttling.
+running_s = { "node-3" = 3.32, "node-5" = 3.42, "node-2" = 3.48, "node-4" = 3.58, "node-1" = 5.00, "bignode" = 1.61 }
+# `lowball calibrate --prometheus http://prometheus:9090 --days 7` on
+# 2026-11-24: median same-day seconds-per-action ratio vs the fleet median.
+# bignode at 16 slots = 4.37 FNE as configured (5.19 whole machine by bench).
+# node-1 was ~1.0x until mid-November and 1.26-1.52x every day since
+# Nov 18. Before 241f1ea3 (fleet 4 slots) bignode was 0.81x per action; since
+# (fleet 8 slots) 0.47x: doubling fleet admission bought only ~17% throughput.
+prometheus_ratio_7d = { "node-4" = 0.97, "node-2" = 0.99, "node-3" = 0.99, "node-5" = 1.18, "node-1" = 1.28, "bignode" = 0.46 }
+# Slots are mostly idle (fleet ~17-28% busy on average, ~47% on the peak day),
+# yet over busy hours standard actions spend ~50% of their time queued and
+# isolated actions ~90% (~90s mean wait). Isolated runs one action per node,
+# so its capacity is the node count, not FNE.
+utilisation_mean = 0.28
+utilisation_peak_day = 0.47
+queued_share = { "standard" = 0.49, "isolated" = 0.91 }

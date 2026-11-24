@@ -1,12 +1,15 @@
 """lowball — appraise secondhand hardware as Bazel workers."""
 
 import json
+import os
 import sys
 from pathlib import Path
 
 import click
 import uvicorn
 
+from lowball import bench as bench_mod
+from lowball import calibrate as cal
 from lowball.buildsheet import BuildSheet, Fleet, Offer
 from lowball.catalog import DEFAULT_BUNDLE, Catalog
 from lowball.extract import LlmConfig
@@ -125,6 +128,67 @@ def fixture(item_id, db, out):
     if desc:
         (out / f"item-{item_id}.desc.html").write_text(desc)
     click.echo(f"wrote {out}/item-{item_id}.html ({url})", err=True)
+
+
+@cli.command()
+@click.option("--jobs", type=int, default=None, help="Compiles in flight (default: every logical CPU).")
+@click.option("--rounds", type=int, default=3, show_default=True)
+def bench(jobs, rounds):
+    """Time a fixed C compile workload at full occupancy on this machine.
+
+    To bench another machine, pipe the module over ssh instead:
+    `ssh HOST python3 - --json < projects/lowball/src/lowball/bench.py`
+    """
+    _dump(bench_mod.run(jobs or os.cpu_count(), rounds=rounds))
+
+
+@cli.command()
+@click.argument("dumps", nargs=-1, type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option("--prometheus", metavar="URL", help="Read the cluster's Prometheus instead of dumps.")
+@click.option("--days", default=14, show_default=True, help="Prometheus window; keep it within one slot configuration.")
+@click.pass_context
+def calibrate(ctx, dumps, prometheus, days):
+    """Compare build workers: speed per action, utilisation, queue wait.
+
+    From Prometheus (`--prometheus http://prometheus:9090`), or from bb_worker
+    metrics dumps (`curl http://<worker-pod>:9980/metrics`, one file per
+    worker; the host is a `# node <host>` first line, else the file name).
+    """
+    fl = Fleet.load(ctx.obj["fleet"])
+    if prometheus:
+        prom = cal.Prometheus(prometheus)
+        click.echo(f"per-action speed vs a {fl.anchor['name']} node, median of same-day ratios over {days} days")
+        for c in cal.relative(cal.fetch_daily(prom, days), fl):
+            click.echo(
+                f"{c.node:10} {c.slots:3} slots  {c.ratio:5.2f}x time/action  {c.fne_as_configured:5.2f} FNE as configured"
+            )
+            for h in sorted(c.hosts, key=lambda h: h.ratio):
+                mark = "  <-- slow vs its class" if h in c.outliers else ""
+                click.echo(
+                    f"    {h.host:14} {h.ratio:5.2f}x over {h.days:2} days  "
+                    f"slots busy {h.utilisation:5.1%} mean, {h.peak_utilisation:5.1%} peak day{mark}"
+                )
+        click.echo("queue wait over busy hours")
+        for q in cal.queue_wait(prom, days):
+            click.echo(
+                f"    {q.cls:10} {q.actions:9} actions  {q.queued_share:5.1%} of time queued  {q.mean_wait_s:6.1f}s mean wait"
+            )
+        return
+    if not dumps:
+        raise click.UsageError("give metrics dumps or --prometheus")
+    workers = []
+    for d in dumps:
+        text = d.read_text()
+        w = cal.parse(cal.host_of(d.stem, text), text)
+        if w:
+            workers.append(w)
+    for c in cal.summarize(workers, fl):
+        click.echo(
+            f"{c.node:10} {c.slots:3} slots  {c.running_s:5.2f}s/action  {c.fne_as_configured:5.2f} FNE as configured"
+        )
+        for w in sorted(c.workers, key=lambda w: w.running_s):
+            mark = "  <-- slow vs its class" if w in c.outliers else ""
+            click.echo(f"    {w.host:14} {w.actions:8} actions  {w.running_s:5.2f}s{mark}")
 
 
 @cli.command(name="import-spec")
