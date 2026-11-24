@@ -27,10 +27,14 @@ cores = 32
 threads = 64
 year = 2023
 tdp_w = 350
-# Zen 4 like the 7950X, twice the cores and four DDR5 channels instead of two,
-# but a lower all-core clock. Deliberately NOT proxied from EPYC 9374F (also
-# 32c Zen 4): its 12-channel memory and 256 MB L3 inflate gcc_r far beyond
-# what a 4-channel part reaches.
-scale = 1.75
-sd = 0.15
-note = "bignode; prior pending calibration"
+# Calibrated 2026-11-23 against the fleet anchor; see [calibration] in
+# fleets/tirefire.toml. `lowball bench` at full occupancy measured bignode at
+# 5.19x a fleet node (45.3 vs 8.7 compiles/s), so this scale is chosen to put
+# the model's 7970X/5700G ratio there. The first prior (1.75 x 7950X, 3.7x a
+# fleet node) was well below the measurement: SPEC's 7950X gcc_r rate is
+# starved by two memory channels feeding 32 copies, which a compile workload
+# does not reproduce. Spread covers CI load during the bench and the GCC
+# version gap between the machines (16.2 vs 15.2).
+scale = 2.44
+sd = 0.12
+note = "bignode; calibrated by lowball bench, 2026-11-23"
