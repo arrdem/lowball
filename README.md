@@ -20,7 +20,8 @@ $ bazel run //projects/lowball -- appraise r730.json
 1. **Scrape** — the browser extension (later PR) captures listing pages
    passively while you browse. eBay is never crawled.
 2. **Extract** — a local LLM fills a build-sheet JSON schema, quoting the
-   listing text for each field. It never produces performance numbers.
+   listing text for each field; unquoted fields are dropped. It never
+   produces performance numbers.
 3. **Resolve** — `Catalog.resolve` maps the CPU text onto catalog entries:
    exact key, model number, model number up to a P/F suffix, or a wildcard
    family ("E5-26xx v3" -> every match, weighted evenly).
@@ -57,9 +58,40 @@ bazel run //projects/lowball -- import-spec --fetch \
 then point `catalog.DEFAULT_BUNDLE` at the new bundle. Bundles are kept side by
 side so an appraisal can be reproduced against the catalog it was made with.
 
+## Running it
+
+```sh
+bazel run //projects/lowball -- serve        # http://localhost:8790
+```
+
+`serve` is the local service the browser extension posts captures to, and
+`http://localhost:8790/` is the board: every listing you have browsed, lowest
+TCO per FNE first, with a fleet-node reference row. Captures live in
+`~/.local/share/lowball/lowball.db`.
+
+- **Full listing pages** are parsed (`listing.py`, JSON-LD first, then eBay's
+  `x-`/`ux-` markup), sent to the LLM for a build sheet, grounded, appraised
+  and stored. Extraction is cached on the exact listing text, so revisiting a
+  page costs nothing.
+- **Search pages** get a title-only appraisal per card (socket count and RAM
+  from the title, CPU by model number) in milliseconds, with no LLM.
+
+Extraction uses any OpenAI-compatible endpoint (`--llm-url`, default the local
+llama-server on `:11434`; doorman works with `--llm-token-file`). The model's
+output is schema-constrained, and every field must carry a verbatim quote from
+the listing: `extract.ground()` drops fields whose quote isn't there. The
+thinking budget defaults to 0 (`--reasoning-budget`): on qwen3.8 that was 3s
+against 131s uncapped, with the same output, on the one listing measured.
+
+The parser tests use synthetic pages written after eBay's markup, because eBay
+refuses scripted fetches. Turn real captures into fixtures with
+`lowball fixture <item-id> --out projects/lowball/tests/fixtures`.
+
 ## CLI
 
 - `lowball resolve "2x Xeon E5-2680 v4"` — how a CPU name maps onto the catalog.
 - `lowball appraise sheet.json [--price N --shipping N]` — appraise a build sheet.
 - `lowball fleet` — appraise our own nodes; a sanity check on the anchor.
+- `lowball serve` — the capture service and board.
+- `lowball fixture <item-id> --out DIR` — dump a captured page as a test fixture.
 - `lowball import-spec` — rebuild a catalog bundle.

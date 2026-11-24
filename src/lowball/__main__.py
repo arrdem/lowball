@@ -5,11 +5,15 @@ import sys
 from pathlib import Path
 
 import click
+import uvicorn
 
 from lowball.buildsheet import BuildSheet, Fleet, Offer
 from lowball.catalog import DEFAULT_BUNDLE, Catalog
+from lowball.extract import LlmConfig
 from lowball.importers import spec
 from lowball.score import appraise
+from lowball.server import create_app
+from lowball.store import Store
 
 
 def _dump(obj):
@@ -76,6 +80,51 @@ def fleet(ctx):
             f"FNE {a.fne.p10:5.2f} / {a.fne.p50:5.2f} / {a.fne.p90:5.2f}  "
             f"(x{len(node.get('hosts', [])) or 1}, {node.get('slots', '?')} slots configured)"
         )
+
+
+@cli.command()
+@click.option("--host", default="127.0.0.1", show_default=True)
+@click.option("--port", default=8790, show_default=True, type=int)
+@click.option(
+    "--db",
+    type=click.Path(path_type=Path),
+    default=Path.home() / ".local/share/lowball/lowball.db",
+    show_default=True,
+)
+@click.option("--llm-url", default=LlmConfig.base_url, show_default=True, help="OpenAI-compatible /v1 base URL.")
+@click.option("--model", default=LlmConfig.model, show_default=True)
+@click.option("--reasoning-budget", default=LlmConfig.reasoning_budget, show_default=True, type=int)
+@click.option("--llm-token-file", type=click.File(), help="Bearer token for the LLM endpoint (e.g. doorman).")
+@click.pass_context
+def serve(ctx, host, port, db, llm_url, model, reasoning_budget, llm_token_file):
+    """Run the local service the browser extension posts captures to."""
+    llm = LlmConfig(
+        base_url=llm_url,
+        model=model,
+        reasoning_budget=reasoning_budget,
+        api_key=llm_token_file.read().strip() if llm_token_file else None,
+    )
+    app = create_app(Store(db), Catalog.load(ctx.obj["bundle"]), Fleet.load(ctx.obj["fleet"]), llm)
+    uvicorn.run(app, host=host, port=port)
+
+
+@cli.command()
+@click.argument("item_id")
+@click.option(
+    "--db", type=click.Path(path_type=Path, exists=True), default=Path.home() / ".local/share/lowball/lowball.db"
+)
+@click.option("--out", type=click.Path(file_okay=False, path_type=Path), required=True)
+def fixture(item_id, db, out):
+    """Dump a captured listing page as a parser test fixture."""
+    page = Store(db).page(item_id)
+    if page is None:
+        raise click.ClickException(f"no full capture of item {item_id}")
+    html, desc, url = page
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"item-{item_id}.html").write_text(html)
+    if desc:
+        (out / f"item-{item_id}.desc.html").write_text(desc)
+    click.echo(f"wrote {out}/item-{item_id}.html ({url})", err=True)
 
 
 @cli.command(name="import-spec")
