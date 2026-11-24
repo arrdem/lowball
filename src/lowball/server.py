@@ -44,6 +44,7 @@ def _brief(a: dict) -> dict:
     return {
         "fne": a.get("fne"),
         "usd_per_fne": pick("usd_per_fne"),
+        "tco_per_fne": pick("tco_per_fne"),
         "watts_per_fne": pick("watts_per_fne"),
         "flags": a.get("flags", []),
         "cpu": [c["name"] for c in a.get("resolution", {}).get("candidates", [])][:3],
