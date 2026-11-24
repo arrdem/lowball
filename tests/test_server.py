@@ -75,6 +75,7 @@ def test_capture_search_annotates_resolvable_cards(app):
     assert set(items) == {"111111111111", "333333333333"}
     assert items["111111111111"]["cpu"] == ["Intel Xeon E5-2680 v4"]
     assert items["111111111111"]["usd_per_fne"] > 0
+    assert items["111111111111"]["tco_per_fne"] > items["111111111111"]["usd_per_fne"]
     assert not app.state.calls
 
 

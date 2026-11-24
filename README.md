@@ -17,8 +17,9 @@ $ bazel run //projects/lowball -- appraise r730.json
 
 ## Pipeline
 
-1. **Scrape** — the browser extension (later PR) captures listing pages
-   passively while you browse. eBay is never crawled.
+1. **Scrape** — the Firefox extension (`extension/`) captures listing and
+   search pages passively while you browse. eBay is never crawled, and the
+   extension makes no request to eBay of its own.
 2. **Extract** — a local LLM fills a build-sheet JSON schema, quoting the
    listing text for each field; unquoted fields are dropped. It never
    produces performance numbers.
@@ -86,6 +87,28 @@ against 131s uncapped, with the same output, on the one listing measured.
 The parser tests use synthetic pages written after eBay's markup, because eBay
 refuses scripted fetches. Turn real captures into fixtures with
 `lowball fixture <item-id> --out projects/lowball/tests/fixtures`.
+
+## The Firefox extension
+
+```sh
+bazel build //projects/lowball/extension:xpi
+```
+
+Load `bazel-bin/projects/lowball/extension/lowball.xpi` (or the
+`extension/manifest.json` directly) from `about:debugging` -> This Firefox ->
+Load Temporary Add-on; a permanent install needs the xpi signed through AMO.
+Firefox treats MV3 host permissions as opt-in: grant them under
+about:addons -> lowball -> Permissions, or the content scripts will not run.
+The service URL defaults to `http://localhost:8790` and is set in the
+extension's options.
+
+- On an **item page** it posts the page, plus the description frame's markup,
+  to `lowball serve` and shows the appraisal in a corner panel. The
+  description is read by a content script running *inside* the ebaydesc.com
+  frame the page already loaded, never re-fetched.
+- On a **search page** it posts the page and badges every card whose CPU the
+  catalog knows: FNE, TCO/FNE, W/FNE. Badges tint only for seller or
+  condition risks; hover for every flag.
 
 ## CLI
 
