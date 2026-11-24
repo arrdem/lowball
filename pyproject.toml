@@ -5,7 +5,12 @@ version = "0.0.0"
 description = "Appraise secondhand hardware as Bazel CI workers: fleet-node equivalents, dollars and watts"
 requires-python = ">=3.12"
 dependencies = [
+    "beautifulsoup4>=4.14",
     "click>=8.3.2",
+    "httpx>=0.27",
+    "lxml>=6.0",
+    "starlette>=0.46",
+    "uvicorn>=0.34",
 ]
 
 [project.scripts]
