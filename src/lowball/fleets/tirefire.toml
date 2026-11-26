@@ -19,6 +19,14 @@ gib_per_slot = 3.8
 os_reserve_gib = 1.5      # 32 GiB physical -> ~30.7 GiB allocatable
 socket_efficiency = 0.92  # prior: dual-socket scaling vs 2x one socket
 socket_efficiency_sd = 0.04
+# What a second hardware thread on an already-busy core adds, as a fraction of
+# a core. Measured, not assumed: when 241f1ea3 took the fleet from 4 to 8
+# slots (8 -> 16 busy threads on 8 cores), bignode's unchanged 16-slot worker
+# went from 0.81x to 0.47x a fleet node's time per action (Prometheus, same-day
+# medians), so the fleet gained 2 x 0.47/0.81 = 1.16x throughput for twice the
+# slots. It is what lets a machine running fewer actions than it has threads
+# be scored on the faster per-action speed it actually delivers.
+smt_yield = 0.16
 
 [power]
 # SPECpower systems are tuned and stripped (few DIMMs, one PSU, no spinning
@@ -37,14 +45,46 @@ tdp_load_factor = 1.35
 desktop_platform_w = 20.0
 
 [topup]
-# Used-market prices for making a listing whole. Priors; DRAM prices move.
-ssd_usd = 40.0            # one used SATA/NVMe SSD for worker scratch
+# Used-market prices for making a listing whole, November 2026, after the DRAM
+# shortage roughly tripled memory prices. Desktop and registered DDR4 alike sat
+# around $5.60/GB (32 GB UDIMM kits $190-260; 32 GB RDIMM median ask $179);
+# DDR5 desktop around $17/GB (32 GB kits from ~$400-480). DDR3 was not priced.
+ssd_usd = 40.0            # prior: one used SATA/NVMe SSD for worker scratch
+nic_usd = 30.0            # a 2.5 GbE card, for a listing slower than the fleet's NIC
 [topup.ram_usd_per_gb]
-ddr3 = 0.5
-ddr4 = 1.0
-ddr4-rdimm = 0.6
-ddr5 = 3.0
-unknown = 1.0
+ddr3 = 0.5                # prior, unpriced
+ddr4 = 5.6
+ddr4-rdimm = 5.6
+ddr5 = 17.0
+unknown = 5.6
+
+# Machines a listing is priced against. Each is appraised with the same model
+# as any listing, and a listing's bid ceiling is the price at which its
+# three-year cost per FNE ties that benchmark's. The first is the default.
+[[benchmark]]
+name = "sff-plus"
+label = "OptiPlex SFF Plus 7010, i7-13700, 32 GB DDR5"
+cpu = "Intel Core i7-13700"
+ram_gb = 32
+ram_type = "ddr5"
+nic_gbps = 1
+price_usd = 1061.0        # several in stock, November 2026
+
+[[benchmark]]
+name = "e-waste-10th"
+label = "OptiPlex 7080 SFF, i7-10700, 16 GB"
+cpu = "Intel Core i7-10700"
+ram_gb = 16
+ram_type = "ddr4"
+price_usd = 230.0         # single eBay ask, November 2026
+
+[[benchmark]]
+name = "5700g-mini"
+label = "MSI PRO DP20ZA, Ryzen 7 5700G, 16 GB"
+cpu = "AMD Ryzen 7 5700G"
+ram_gb = 16
+ram_type = "ddr4"
+price_usd = 225.0         # single eBay ask from May 2025, likely gone
 
 [[node]]
 name = "fleet"

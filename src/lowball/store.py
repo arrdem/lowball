@@ -104,7 +104,8 @@ class Store:
     def board(self, limit: int = 200) -> list[dict]:
         """The latest capture of each listing, lowest total cost per FNE first.
 
-        Ranked on TCO (capex plus power over the fleet's horizon), not capex:
+        Ranked on TCO (capex plus power over the fleet's horizon), not capex,
+        in whichever valuation is cheaper (as listed, or made whole):
         an old dual-socket box can be cheap to buy per FNE and still cost the
         most to own.
 
@@ -132,7 +133,12 @@ class Store:
                     "appraisal": a,
                 }
             )
-        key = lambda e: (e["appraisal"].get("tco_per_fne") or {}).get("p50", float("inf"))  # noqa: E731
+
+        def key(e):
+            a = e["appraisal"]
+            tcos = [(a.get(k) or {}).get("p50") for k in ("tco_per_fne", "tco_per_fne_as_listed")]
+            return min([t for t in tcos if t is not None] or [float("inf")])
+
         return sorted(out, key=key)[:limit]
 
     def page(self, item_id: str) -> tuple[str, str | None, str | None] | None:

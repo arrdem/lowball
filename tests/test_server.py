@@ -76,6 +76,10 @@ def test_capture_search_annotates_resolvable_cards(app):
     assert items["111111111111"]["cpu"] == ["Intel Xeon E5-2680 v4"]
     assert items["111111111111"]["usd_per_fne"] > 0
     assert items["111111111111"]["tco_per_fne"] > items["111111111111"]["usd_per_fne"]
+    # Every card carries its bid ceiling against the fleet's default benchmark.
+    r730 = items["111111111111"]
+    assert r730["benchmark"] == "epyc" and r730["ceiling"] is not None
+    assert (r730["slots"], r730["price"]) == (28, 349.99)
     assert not app.state.calls
 
 

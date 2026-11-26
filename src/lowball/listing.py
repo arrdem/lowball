@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass, field
 
 from bs4 import BeautifulSoup
 
-from lowball.buildsheet import BuildSheet, Offer
+from lowball.buildsheet import BuildSheet, Drive, Offer
 
 DESCRIPTION_LIMIT = 8000
 _MONEY = re.compile(r"(?:US\s*)?\$\s*([\d,]+(?:\.\d{1,2})?)")
@@ -248,6 +248,7 @@ def parse_search(html: str) -> list[Card]:
 
 
 _SOCKETS = re.compile(r"\b(?:(2|4)\s*x|dual|quad)\b", re.I)
+_DRIVE = re.compile(r"\b(\d+(?:\.\d+)?)\s*(GB|TB)\s+(NVMe SSD|NVMe|M\.2 SSD|M\.2|SSD)\b", re.I)
 _RAM = re.compile(r"\b(\d{1,4})\s*GB\b(?=[^,|/]{0,24}\b(?:ram|memory|ddr\d|ecc|reg|rdimm)\b)", re.I)
 
 
@@ -255,12 +256,19 @@ def sheet_from_title(title: str) -> BuildSheet:
     """A rough build sheet from a card title alone; no LLM.
 
     Only what a title states compactly: socket count ("2x", "dual"), total RAM
-    ("128GB RAM", "256GB DDR4"). The CPU is the whole title and left to the
-    catalog's model-number resolution.
+    ("128GB RAM", "256GB DDR4"), SSDs ("512GB SSD", "1TB NVMe"). The CPU is the
+    whole title and left to the catalog's model-number resolution.
     """
     sockets = None
     m = _SOCKETS.search(title)
     if m:
         sockets = {"dual": 2, "quad": 4}.get(m.group(0).lower(), int(m.group(1) or 1))
     ram = _RAM.search(title)
-    return BuildSheet(cpu=title, cpu_count=sockets, ram_gb=float(ram.group(1)) if ram else None)
+    drives = [
+        Drive(
+            "nvme" if re.search(r"nvme|m\.2", m.group(3), re.I) else "ssd",
+            float(m.group(1)) * (1000 if m.group(2).lower() == "tb" else 1),
+        )
+        for m in _DRIVE.finditer(title)
+    ]
+    return BuildSheet(cpu=title, cpu_count=sockets, ram_gb=float(ram.group(1)) if ram else None, drives=drives)

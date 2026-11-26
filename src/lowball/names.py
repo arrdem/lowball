@@ -39,8 +39,8 @@ _TOKENS = [
     re.compile(r"\bxeon (\d{4}[a-z]{0,2})\b"),
     # EPYC: epyc 7551p, epyc 9374f.
     re.compile(r"\b(epyc \d{4}[a-z]{0,2})\b"),
-    # Ryzen / Threadripper: 5700g, 7970x, pro 5995wx.
-    re.compile(r"\b(?:ryzen|threadripper)(?: pro)?(?: \d)? (\d{4,5}[a-z0-9]{0,3})\b"),
+    # Ryzen / Threadripper: 5700g, 7970x, threadripper pro 5995wx, ryzen 7 pro 5750ge.
+    re.compile(r"\b(?:ryzen|threadripper)(?: \d)?(?: pro)?(?: \d)? (\d{4,5}[a-z0-9]{0,3})\b"),
     # Intel Core: i7-4770, i9-12900k.
     re.compile(r"\b(i[3579]-\d{4,5}[a-z]{0,3})\b"),
 ]
@@ -53,6 +53,7 @@ def normalize(name: str) -> str:
     s = s.split(",")[0]
     for pat in _NOISE:
         s = re.sub(pat, " ", s)
+    s = " ".join(s.split())
     s = re.sub(r"\bcore (i[3579])\b", r"\1", s)
     s = re.sub(r"\b(i[3579]) (\d{4})", r"\1-\2", s)
     s = re.sub(r"\b(e[357]) (\d{4})", r"\1-\2", s)

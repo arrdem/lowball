@@ -26,3 +26,5 @@
 .lowball-nflags { color: #777; }
 .lowball-risk { color: #a40; font-size: 11px; }
 .lowball-cpu { color: #667; font-size: 11px; }
+.lowball-under { color: #1a7f37; font-weight: 600; }
+.lowball-over { color: #a40; }

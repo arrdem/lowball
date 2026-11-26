@@ -102,11 +102,17 @@ class Catalog:
                 gcc=Score(**g) if g else None,
                 power=tuple(tuple(p) for p in v.get("power") or ()),
             )
+        published = set(cpus)
         for p in extras.get("proxy", []):
             key = normalize(p["name"])
+            if key in published:
+                raise ValueError(f"proxy {p['name']!r} would shadow a published SPEC entry")
             base = cpus[normalize(p["of"])]
             if base.gcc is None:
                 raise ValueError(f"proxy {p['name']!r} is based on {p['of']!r}, which has no score")
+            if base.proxy_of is not None:
+                # A proxy's draw shares its base's error; a chain would share only part of it.
+                raise ValueError(f"proxy {p['name']!r} is based on another proxy, {p['of']!r}")
             cpus[key] = Cpu(
                 key=key,
                 name=p["name"],

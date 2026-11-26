@@ -89,3 +89,10 @@ def test_helpers():
     assert _money("See details") is None
     assert (_count("12K"), _count("1.2M"), _count("1,234")) == (12000, 1200000, 1234)
     assert item_id("https://www.ebay.com/itm/Some-Title/123456789012?x=1") == "123456789012"
+
+
+def test_sheet_from_title_reads_ssds():
+    s = sheet_from_title("Dell Optiplex 7010 i7-13700 32GB DDR5 2TB SSD Windows 11 Pro")
+    assert [(d.kind, d.size_gb) for d in s.drives] == [("ssd", 2000.0)]
+    assert [d.kind for d in sheet_from_title("M75q Gen 2 16GB RAM 512GB NVMe").drives] == ["nvme"]
+    assert sheet_from_title("Dell R730 2x E5-2680 v4 128GB RAM").drives == []

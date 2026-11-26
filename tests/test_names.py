@@ -16,6 +16,10 @@ from lowball.names import family_pattern, model_token, normalize
         ("Intel Xeon Platinum 8180, Intel Xeon Platinum 8180M", "xeon platinum 8180", "platinum 8180"),
         ("Intel Xeon X5650", "xeon x5650", "x5650"),
         ("2x Xeon E5-2690 V2", "2x xeon e5-2690 v2", "e5-2690 v2"),
+        ("AMD Ryzen 7 PRO 5750GE", "ryzen 7 pro 5750ge", "5750ge"),
+        ("AMD Ryzen 5 PRO 4650G", "ryzen 5 pro 4650g", "4650g"),
+        ("Intel(R) Core(TM) i5-8500 CPU @ 3.00GHz", "i5-8500", "i5-8500"),
+        ("Intel Core i7-13700T", "i7-13700t", "i7-13700t"),
     ],
 )
 def test_normalize_and_token(raw, key, token):

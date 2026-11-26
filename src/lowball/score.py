@@ -12,23 +12,35 @@ over all of them at once:
 - wall power (SPECpower samples, a TDP model, or a per-year fallback, each
   scaled by the used-server bias priors in the fleet file).
 
-Capex is "make whole": listing price + shipping + whatever RAM and scratch
-SSD it takes to run every CPU slot at the fleet's GiB-per-slot.
+Every listing is valued two ways:
+
+- **made whole**: price + shipping + the RAM to run every CPU slot at the
+  fleet's GiB-per-slot, a scratch SSD if none is listed, and a NIC if the
+  listing's is slower than the fleet's;
+- **as listed**: the same, but with the RAM it ships with. A box that runs
+  fewer actions than it has threads is not scaled down linearly: an action
+  that gets a core to itself runs faster (see `slot_capacity`).
+
+A bid ceiling is the price at which a listing's three-year cost per FNE ties
+a benchmark machine's, in whichever valuation is cheaper.
 """
 
 import hashlib
 import json
 import math
 import random
+import re
 from dataclasses import dataclass, field
 
-from lowball.buildsheet import BuildSheet, Fleet, Offer
+from lowball.buildsheet import BuildSheet, Drive, Fleet, Offer
 from lowball.catalog import Catalog, Cpu, Resolution
 
 SAMPLES = 4000
 HOURS_PER_YEAR = 8766
 LOW_FEEDBACK = 50
 LOW_POSITIVE_PCT = 98.0
+# Parts that only ever come one to a board, so an unstated socket count is 1.
+_SINGLE_SOCKET = re.compile(r"(i[3579]-|core ultra|ryzen|xeon (e-|e3-|w-)|epyc (4\d{3}|\d{4}p))")
 
 
 @dataclass(frozen=True)
@@ -52,44 +64,75 @@ class Appraisal:
     resolution: Resolution
     flags: list[str] = field(default_factory=list)
     sockets: int | None = None
-    cpu_slots: Interval | None = None
-    fne: Interval | None = None
+    cpu_slots: Interval | None = None  # slots the CPU can feed (threads / threads-per-slot)
+    slots_as_listed: Interval | None = None  # ... that the listed RAM can hold
+    fne: Interval | None = None  # made whole
     fne_as_listed: Interval | None = None
+    fne_per_slot: Interval | None = None  # made whole; the fleet node is 1/8
     watts_idle: Interval | None = None
     watts_load: Interval | None = None
     power_basis: str | None = None
     annual_power_usd: Interval | None = None
-    capex_usd: Interval | None = None
+    capex_usd: Interval | None = None  # made whole
+    capex_as_listed: Interval | None = None
     topups: dict[str, float] = field(default_factory=dict)
     usd_per_fne: Interval | None = None
+    usd_per_slot: Interval | None = None
     watts_per_fne: Interval | None = None
-    tco_per_fne: Interval | None = None
+    tco_per_fne: Interval | None = None  # made whole
+    tco_per_fne_as_listed: Interval | None = None
+    # benchmark name -> {"usd": the price that ties it, "mode": "made whole" | "as listed"}
+    ceilings: dict[str, dict] = field(default_factory=dict)
     reference: dict = field(default_factory=dict)
 
     @property
     def scored(self) -> bool:
         return self.fne is not None
 
+    def best_tco(self) -> float | None:
+        """The cheaper of the two valuations, three-year cost per FNE (P50)."""
+        tcos = [t.p50 for t in (self.tco_per_fne, self.tco_per_fne_as_listed) if t]
+        return min(tcos) if tcos else None
+
     def to_dict(self) -> dict:
         out = {"resolution": self.resolution.to_dict(), "flags": self.flags, "reference": self.reference}
         for k in (
             "cpu_slots",
+            "slots_as_listed",
             "fne",
             "fne_as_listed",
+            "fne_per_slot",
             "watts_idle",
             "watts_load",
             "annual_power_usd",
             "capex_usd",
+            "capex_as_listed",
             "usd_per_fne",
+            "usd_per_slot",
             "watts_per_fne",
             "tco_per_fne",
+            "tco_per_fne_as_listed",
         ):
             v = getattr(self, k)
-            out[k] = v.to_dict() if v else None
+            out[k] = v.to_dict(3 if k == "fne_per_slot" else 2) if v else None
         out["sockets"] = self.sockets
         out["power_basis"] = self.power_basis
         out["topups_usd"] = {k: round(v, 2) for k, v in self.topups.items()}
+        out["ceilings"] = self.ceilings
         return out
+
+
+def slot_capacity(slots: float, cores: int, threads: int, threads_per_slot: int, smt_yield: float) -> float:
+    """Throughput of `slots` concurrent actions, in cores' worth of work.
+
+    Each action keeps `threads_per_slot` hardware threads busy. Threads land on
+    idle cores first and are worth a whole core each; once every core is busy,
+    each further thread is an SMT sibling worth only `smt_yield` of a core. So
+    halving the actions on an SMT machine costs much less than half its
+    throughput: the actions that remain each get a core to themselves.
+    """
+    busy = slots * threads_per_slot
+    return min(busy, cores) + smt_yield * max(0.0, min(busy, threads) - cores)
 
 
 def _lognormal(rng: random.Random, median: float, sd: float) -> float:
@@ -177,7 +220,15 @@ def appraise(
     fleet: Fleet,
     samples: int = SAMPLES,
     seed: int | None = None,
+    max_slots: int | None = None,
+    benchmarks: dict[str, dict] | None = None,
 ) -> Appraisal:
+    """Appraise one listing.
+
+    `max_slots` caps the slots by policy (bignode runs 16 of its 64 threads'
+    worth). `benchmarks` maps a name to {"tco_per_fne": ...} (see
+    `benchmark_tcos`); each gets a bid ceiling.
+    """
     res = catalog.resolve(sheet.cpu) if sheet.cpu else Resolution("", "none")
     out = Appraisal(resolution=res, flags=_risk_flags(sheet, offer))
     if not res.ok:
@@ -199,11 +250,13 @@ def appraise(
     sockets = sheet.cpu_count
     if sockets is None:
         sockets = 1
-        server = sheet.form_factor in ("1u", "2u", "4u", "blade")
-        out.flags.append("socket count unknown; assumed 1" + (" (server chassis: may be 2)" if server else ""))
+        if not all(_SINGLE_SOCKET.match(c.key) for c, _ in res.candidates):
+            server = sheet.form_factor in ("1u", "2u", "4u", "blade")
+            out.flags.append("socket count unknown; assumed 1" + (" (server chassis: may be 2)" if server else ""))
     out.sockets = sockets
 
     sl, p, top, econ = fleet.slotting, fleet.power, fleet.topup, fleet.economics
+    tps, gib, reserve, smt = sl["threads_per_slot"], sl["gib_per_slot"], sl["os_reserve_gib"], sl["smt_yield"]
     basis = {_power_basis(c, catalog) for c, _ in res.candidates}
     out.power_basis = "/".join(sorted(b for b in basis if b)) or None
     if out.power_basis and out.power_basis != "specpower":
@@ -213,38 +266,48 @@ def appraise(
     if not has_ssd:
         out.topups["scratch ssd"] = top["ssd_usd"]
         out.flags.append("no SSD listed; priced one for worker scratch")
+    fleet_nic = fleet.anchor.get("nic_gbps")
+    if fleet_nic and sheet.nic_gbps is not None and sheet.nic_gbps < fleet_nic:
+        out.topups[f"{fleet_nic:g} GbE NIC"] = top["nic_usd"]
+        out.flags.append(f"{sheet.nic_gbps:g} GbE network; priced a {fleet_nic:g} GbE card")
     if sheet.ram_gb is None:
         out.flags.append("RAM not listed; priced all of it")
+    fixed_extras = sum(out.topups.values()) + (offer.shipping_usd or 0.0)
 
     rng = random.Random(seed if seed is not None else _seed(sheet, offer))
     cpus, weights = zip(*res.candidates)
     gb_price = _ram_price(sheet, top)
-    draws = {k: [] for k in ("slots", "fne", "as_listed", "idle", "load", "kwh_usd", "capex", "ram_topup")}
+    keys = ("slots", "slots_listed", "fne", "as_listed", "idle", "load", "kwh_usd", "ram_topup")
+    draws = {k: [] for k in keys}
     for _ in range(samples):
         cpu = rng.choices(cpus, weights)[0]
         shared = {}
         z = lambda key: shared.setdefault(key, rng.gauss(0.0, 1.0))  # noqa: B023, E731
-        fne = _throughput(rng, z, cpu, sockets, sl) / _throughput(rng, z, anchor_cpu, 1, sl)
-        slots = cpu.threads * sockets // sl["threads_per_slot"]
-        need_gb = slots * sl["gib_per_slot"] + sl["os_reserve_gib"]
+        full = _throughput(rng, z, cpu, sockets, sl) / _throughput(rng, z, anchor_cpu, 1, sl)
+        cores, threads = cpu.cores * sockets, cpu.threads * sockets
+        cap = lambda n: slot_capacity(n, cores, threads, tps, smt)  # noqa: B023, E731
+        cpu_slots = threads // tps
+        slots = min(cpu_slots, max_slots) if max_slots else cpu_slots
+        fne = full * cap(slots) / cap(cpu_slots)
         have_gb = sheet.ram_gb or 0.0
-        ram_slots = max(0.0, (have_gb - sl["os_reserve_gib"]) / sl["gib_per_slot"])
+        listed = min(slots, max(0, int((have_gb - reserve) // gib)))
         idle, load = _power(rng, cpu, sockets, sheet, catalog, p)
         avg_w = econ["duty_cycle"] * load + (1 - econ["duty_cycle"]) * idle
-        ram_topup = max(0.0, need_gb - have_gb) * gb_price
         draws["slots"].append(slots)
+        draws["slots_listed"].append(listed)
         draws["fne"].append(fne)
-        draws["as_listed"].append(fne * min(1.0, ram_slots / slots) if slots else 0.0)
+        draws["as_listed"].append(full * cap(listed) / cap(cpu_slots))
         draws["idle"].append(idle)
         draws["load"].append(load)
         draws["kwh_usd"].append(avg_w * HOURS_PER_YEAR / 1000 * econ["usd_per_kwh"])
-        draws["ram_topup"].append(ram_topup)
-        if offer.price_usd is not None:
-            draws["capex"].append(offer.price_usd + (offer.shipping_usd or 0.0) + ram_topup + sum(out.topups.values()))
+        draws["ram_topup"].append(max(0.0, slots * gib + reserve - have_gb) * gb_price)
 
+    years = econ["horizon_years"]
     out.cpu_slots = Interval.of(draws["slots"])
     out.fne = Interval.of(draws["fne"])
+    out.fne_per_slot = Interval.of([f / s for f, s in zip(draws["fne"], draws["slots"]) if s])
     if sheet.ram_gb is not None:
+        out.slots_as_listed = Interval.of(draws["slots_listed"])
         out.fne_as_listed = Interval.of(draws["as_listed"])
     out.watts_idle = Interval.of(draws["idle"])
     out.watts_load = Interval.of(draws["load"])
@@ -255,14 +318,55 @@ def appraise(
         out.topups["ram"] = ram_topup
         if sheet.ram_gb is not None:
             out.flags.append(f"{sheet.ram_gb:g} GB RAM runs short of the CPU's slots; priced the top-up")
-    if draws["capex"]:
-        out.capex_usd = Interval.of(draws["capex"])
-        out.usd_per_fne = Interval.of([c / f for c, f in zip(draws["capex"], draws["fne"])])
-        years = econ["horizon_years"]
-        out.tco_per_fne = Interval.of(
-            [(c + years * e) / f for c, e, f in zip(draws["capex"], draws["kwh_usd"], draws["fne"])]
+
+    # Everything but the price, per valuation: a bid ceiling is the price that
+    # leaves the three-year cost per FNE at a benchmark's.
+    whole = [fixed_extras + r for r in draws["ram_topup"]]
+    modes = {"made whole": (whole, draws["fne"])}
+    if sheet.ram_gb is not None:
+        modes["as listed"] = ([fixed_extras] * samples, draws["as_listed"])
+    power = [years * e for e in draws["kwh_usd"]]
+    for name, bench in (benchmarks or {}).items():
+        best = max(
+            (
+                (Interval.of([bench["tco_per_fne"] * f - pw - x for x, f, pw in zip(xs, fs, power)]).p50, mode)
+                for mode, (xs, fs) in modes.items()
+            ),
+            key=lambda c: c[0],
         )
+        out.ceilings[name] = {"usd": round(best[0], 2), "mode": best[1]}
+
+    if offer.price_usd is not None:
+        price = offer.price_usd
+        capex = [price + x for x in whole]
+        out.capex_usd = Interval.of(capex)
+        out.usd_per_fne = Interval.of([c / f for c, f in zip(capex, draws["fne"])])
+        out.usd_per_slot = Interval.of([c / s for c, s in zip(capex, draws["slots"]) if s])
+        out.tco_per_fne = Interval.of([(c + pw) / f for c, pw, f in zip(capex, power, draws["fne"])])
+        if sheet.ram_gb is not None:
+            listed_capex = price + fixed_extras
+            out.capex_as_listed = Interval.of([listed_capex] * 2)
+            out.tco_per_fne_as_listed = Interval.of(
+                [(listed_capex + pw) / f for pw, f in zip(power, draws["as_listed"]) if f > 0] or [float("inf")]
+            )
     out.reference = reference(fleet)
+    return out
+
+
+def benchmark_tcos(catalog: Catalog, fleet: Fleet) -> dict[str, dict]:
+    """Each fleet benchmark's three-year cost per FNE, in its cheaper valuation."""
+    out = {}
+    for b in fleet.benchmarks:
+        sheet = BuildSheet(
+            cpu=b["cpu"],
+            cpu_count=b.get("sockets", 1),
+            ram_gb=b["ram_gb"],
+            ram_type=b.get("ram_type"),
+            nic_gbps=b.get("nic_gbps"),
+            drives=[Drive("ssd", 256)],
+        )
+        a = appraise(sheet, Offer(price_usd=b["price_usd"], seller_feedback=10**6), catalog, fleet)
+        out[b["name"]] = {"label": b["label"], "price_usd": b["price_usd"], "tco_per_fne": round(a.best_tco(), 2)}
     return out
 
 
