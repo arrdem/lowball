@@ -64,8 +64,25 @@ const lowball = (() => {
           rows.push(el("div", "lowball-sub", `P10–P90 ${num(a.fne.p10)}–${num(a.fne.p90)} fleet nodes`));
           const dl = el("dl", "lowball-grid");
           const add = (k, v) => dl.append(el("dt", null, k), el("dd", null, v));
+          const bench = result.benchmark;
+          const ceiling = bench && a.ceilings && a.ceilings[bench];
+          const price = result.listing && result.listing.price_usd;
+          if (ceiling) {
+            const b = (result.benchmarks || {})[bench] || {};
+            const verdict = price == null ? "" : price <= ceiling.usd ? " ✓ under" : " ✗ over";
+            const dd = el("dd", price == null ? null : price <= ceiling.usd ? "lowball-under" : "lowball-over",
+              `${money(ceiling.usd)}${verdict}`);
+            dd.title = `The price at which this ties ${b.label || bench} (${money(b.tco_per_fne)}/FNE over 3 years), ${ceiling.mode}.`;
+            dl.append(el("dt", null, "bid ceiling"), dd);
+          }
           add("TCO / FNE", range(a.tco_per_fne, money));
-          add("$ / FNE", range(a.usd_per_fne, money));
+          const ramLimited = a.slots_as_listed && a.cpu_slots && a.slots_as_listed.p50 < a.cpu_slots.p50;
+          if (ramLimited && a.tco_per_fne_as_listed) add("…as listed", range(a.tco_per_fne_as_listed, money));
+          if (a.cpu_slots) {
+            const listed = a.slots_as_listed && a.slots_as_listed.p50 < a.cpu_slots.p50 ? `${a.slots_as_listed.p50} of ` : "";
+            add("slots", `${listed}${a.cpu_slots.p50} at ${num(a.fne_per_slot && a.fne_per_slot.p50, 3)} FNE each`);
+          }
+          add("$ / slot", range(a.usd_per_slot, money));
           add("W / FNE", range(a.watts_per_fne, (v) => num(v, 0)));
           add("power / yr", range(a.annual_power_usd, money));
           add("made whole", range(a.capex_usd, money));
@@ -94,8 +111,14 @@ const lowball = (() => {
     const b = el("div", "lowball-badge");
     b.append(
       el("strong", null, `${num(brief.fne && brief.fne.p50)} FNE`),
-      el("span", null, ` · TCO ${money(brief.tco_per_fne)}/FNE · ${num(brief.watts_per_fne, 0)} W/FNE`),
+      el("span", null, ` · ${brief.slots_as_listed != null && brief.slots_as_listed < brief.slots ? `${brief.slots_as_listed} of ` : ""}${brief.slots} slots · TCO ${money(brief.tco_per_fne)}/FNE · ${num(brief.watts_per_fne, 0)} W/FNE`),
     );
+    if (brief.ceiling != null) {
+      const under = brief.price != null && brief.price <= brief.ceiling;
+      const c = el("div", under ? "lowball-under" : "lowball-over", `ceiling ${money(brief.ceiling)}${brief.price == null ? "" : under ? " ✓" : " ✗"}`);
+      c.title = `The price at which this ties the ${brief.benchmark} benchmark per FNE over 3 years.`;
+      b.append(c);
+    }
     const flags = brief.flags || [];
     if (flags.length) {
       b.title = flags.join("\n");

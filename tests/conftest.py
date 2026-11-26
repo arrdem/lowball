@@ -68,6 +68,7 @@ def fleet():
                 "os_reserve_gib": 2.0,
                 "socket_efficiency": 0.9,
                 "socket_efficiency_sd": 0.0,
+                "smt_yield": 0.16,
             },
             "power": {
                 "idle_bias": 1.0,
@@ -80,16 +81,32 @@ def fleet():
                 "tdp_load_factor": 1.0,
                 "desktop_platform_w": 20.0,
             },
-            "topup": {"ssd_usd": 40.0, "ram_usd_per_gb": {"ddr4": 1.0, "ddr4-rdimm": 0.5, "unknown": 1.0}},
+            "topup": {
+                "ssd_usd": 40.0,
+                "nic_usd": 30.0,
+                "ram_usd_per_gb": {"ddr4": 1.0, "ddr4-rdimm": 0.5, "ddr5": 17.0, "unknown": 1.0},
+            },
             "node": [
                 {
                     "name": "fleet",
                     "cpu": "AMD Ryzen 7 5700G",
                     "sockets": 1,
                     "ram_gib": 32,
+                    "slots": 8,
+                    "nic_gbps": 2.5,
                     "watts_idle": 30,
                     "watts_load": 100,
                 }
+            ],
+            "benchmark": [
+                {
+                    "name": "epyc",
+                    "label": "an EPYC box",
+                    "cpu": "AMD EPYC 7551P",
+                    "ram_gb": 256,
+                    "ram_type": "ddr4",
+                    "price_usd": 500.0,
+                },
             ],
         },
         "test",

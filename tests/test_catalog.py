@@ -1,5 +1,9 @@
 import math
 
+import pytest
+
+from lowball.catalog import Catalog
+
 
 def test_exact(catalog):
     r = catalog.resolve("AMD EPYC 7551P")
@@ -36,3 +40,54 @@ def test_proxy_composes_scale_and_spread(catalog):
     assert math.isclose(p.gcc.median, base.gcc.median * 0.9)
     assert math.isclose(p.gcc.sd, math.hypot(0.1, 0.05))
     assert p.gcc.basis == "proxy:ryzen 7 5800x"
+
+
+def _bundle(catalog):
+    cpus = {}
+    for c in catalog.cpus.values():
+        if c.proxy_of is None:
+            g = c.gcc
+            cpus[c.key] = {
+                "name": c.name,
+                "cores": c.cores,
+                "threads": c.threads,
+                "year": c.year,
+                "gcc": {"mu": g.mu, "sd": g.sd, "n": g.n, "basis": g.basis},
+                "power": None,
+            }
+    return {"cpus": cpus}
+
+
+def test_proxy_may_not_shadow_a_published_part(catalog):
+    shadow = {
+        "proxy": [
+            {"name": "AMD EPYC 7551P", "of": "AMD Ryzen 7 5800X", "cores": 8, "threads": 16, "scale": 1.0, "sd": 0.1}
+        ]
+    }
+    with pytest.raises(ValueError, match="shadow"):
+        Catalog.from_data(_bundle(catalog), shadow)
+
+
+def test_proxy_may_not_chain(catalog):
+    chain = {
+        "proxy": [
+            {
+                "name": "AMD Ryzen 7 5700G",
+                "of": "AMD Ryzen 7 5800X",
+                "cores": 8,
+                "threads": 16,
+                "scale": 0.9,
+                "sd": 0.05,
+            },
+            {
+                "name": "AMD Ryzen 7 PRO 5750GE",
+                "of": "AMD Ryzen 7 5700G",
+                "cores": 8,
+                "threads": 16,
+                "scale": 0.85,
+                "sd": 0.1,
+            },
+        ]
+    }
+    with pytest.raises(ValueError, match="another proxy"):
+        Catalog.from_data(_bundle(catalog), chain)

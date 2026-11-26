@@ -9,10 +9,9 @@ of one of our five Ryzen 7 5700G build workers. Every appraisal is a P10/P50/P90
 interval, never a point estimate.
 
 ```
-$ bazel run //projects/lowball -- appraise r730.json
-  FNE 1.71 / 2.05 / 2.45      28 slots, CPU-bound
-  watts idle 108, load 304    (year-model)
-  capex $410 -> $200/FNE      W/FNE 148 (fleet: 105)
+$ bazel run //projects/lowball -- appraise optiplex-3060.json
+  FNE 0.70 (0.58-0.84)      6 slots at 0.116 FNE each, $78/slot
+  3-year cost per FNE $983  ceiling vs sff-plus: $233 (asking $436)
 ```
 
 ## Pipeline
@@ -27,8 +26,45 @@ $ bazel run //projects/lowball -- appraise r730.json
    exact key, model number, model number up to a P/F suffix, or a wildcard
    family ("E5-26xx v3" -> every match, weighted evenly).
 4. **Appraise** — `score.appraise` runs a Monte Carlo over every uncertain
-   input at once (see `score.py`'s docstring) and prices the listing "made
-   whole": enough RAM for every CPU slot, plus a scratch SSD if none is listed.
+   input at once (see `score.py`'s docstring) and values the listing two ways:
+   **made whole** (enough RAM for every CPU slot, a scratch SSD if none is
+   listed, a 2.5 GbE card if its NIC is slower than the fleet's) and **as
+   listed** (the RAM it ships with). Whichever is cheaper per FNE is the one
+   the board ranks on.
+5. **Price** — each listing gets a **bid ceiling** per benchmark machine: the
+   price at which its three-year cost per FNE ties that benchmark's.
+
+## Slots, and why fewer can be faster
+
+A Bazel slot is an action holding about two hardware threads and 3.8 GiB.
+Throughput is not linear in slots on an SMT machine: once every core is busy,
+the next thread is a sibling worth only a fraction of a core. `slot_capacity`
+models that with one measured constant, `smt_yield = 0.16` in the fleet file:
+when `241f1ea3` doubled the fleet from 4 to 8 slots, its throughput rose only
+1.16x (bignode, unchanged at 16 slots, was the control). So a box whose RAM
+holds 8 of its 12 possible slots keeps far more than 8/12 of its throughput,
+and a policy cap (`max_slots`, bignode's 16) is scored the same way. Checked
+independently: bignode at 16 slots models at 4.46 FNE against 4.37 measured.
+
+Every appraisal reports slots, **FNE per slot** (a fleet node's is 0.125) and
+**$ per slot**. Slot speed matters as much as slot count: slow slots stretch
+the critical path and push tests toward their timeouts.
+
+## Benchmarks and bid ceilings
+
+`[[benchmark]]` entries in the fleet file are real machines at real prices.
+Each is appraised with the same model as any listing, and every listing gets a
+ceiling against each; the first is the board's default. Today:
+
+| benchmark | machine | 3-year cost per FNE |
+|---|---|---:|
+| `sff-plus` (default) | OptiPlex SFF Plus 7010, i7-13700, 32 GB DDR5, $1,061 | ~$690 |
+| `e-waste-10th` | OptiPlex 7080 SFF, i7-10700, 16 GB, $230 | ~$629 |
+| `5700g-mini` | MSI PRO DP20ZA, Ryzen 7 5700G, 16 GB, $225 (a stale ask) | ~$518 |
+
+A ceiling is computed in whichever valuation gives the higher price, and says
+which. A sanity check of the arithmetic: the SFF Plus priced against itself
+gets a ceiling of ~$1,064.
 
 ## Where the numbers come from
 
@@ -38,6 +74,8 @@ $ bazel run //projects/lowball -- appraise r730.json
 | ... older parts | SPECrate2006 **403.gcc** base, bridged to the 2017 scale | The used-Xeon market (X5600 through E5 v4). The bridge is fitted over ~100 parts published in both suites; its spread is carried into every bridged score. |
 | Wall power | SPECpower_ssj2008 idle / 100% watts | Tuned, stripped systems: scaled by the used-server bias priors in the fleet file. Fallback: a per-year model fitted over the same data. |
 | Desktop parts | `src/lowball/extras.toml` proxies | SPEC barely covers desktops: neither our 5700G nor bignode's 7970X has a result. A proxy is a scale on a part SPEC did publish, with its own spread. |
+| Off-lease desktops | `extras.toml` proxies on same-die Xeons | 8th-13th gen i5/i7 (and their 35 W T parts) on Xeon E-21xx/22xx/23xx/24xx siblings; Ryzen PRO G/GE on the anchor's 5800X; derates documented in the file. A proxy may not shadow a published part or sit on another proxy. |
+| RAM | fleet file `[topup]` | November 2026 used market: DDR4 ~$5.60/GB (desktop and registered alike), DDR5 ~$17/GB. |
 | Our fleet | `src/lowball/fleets/tirefire.toml` | Read off the machines on 2026-11-23. Also carries the economics and slotting assumptions. |
 
 Uncertainty is correlated where it should be: a candidate and the anchor that
@@ -146,7 +184,7 @@ extension's options.
 
 - `lowball resolve "2x Xeon E5-2680 v4"` — how a CPU name maps onto the catalog.
 - `lowball appraise sheet.json [--price N --shipping N]` — appraise a build sheet.
-- `lowball fleet` — appraise our own nodes; a sanity check on the anchor.
+- `lowball fleet` — appraise our own nodes (whole machine and at their configured slots) and the benchmarks.
 - `lowball serve` — the capture service and board.
 - `lowball fixture <item-id> --out DIR` — dump a captured page as a test fixture.
 - `lowball bench` — time the compile workload on this machine.

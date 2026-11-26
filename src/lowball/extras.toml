@@ -38,3 +38,196 @@ tdp_w = 350
 scale = 2.44
 sd = 0.12
 note = "bignode; calibrated by lowball bench, 2026-11-23"
+
+# ── Off-lease business desktops ──────────────────────────────────────────
+# The e-waste market (OptiPlex, EliteDesk, ThinkCentre) is desktop silicon SPEC
+# never published, but most of it shares a die with a Xeon that SPEC did. Each
+# entry below is that Xeon (or a published desktop part) times a stated derate.
+# The derates, all priors:
+#
+# - 65 W desktop vs its 80-95 W Xeon sibling: x0.95 (x0.92 for the 8-core
+#   10th gen, which loses more all-core clock at 65 W). 11th gen's E-2378 is
+#   itself a 65 W part: x1.00.
+# - 35 W "T"/"GE" parts: x0.84 for a 6-core, measured in this catalog
+#   (i5-8600T 27.8 vs E-2126G 33.0, the same 6c/6t Coffee Lake die). More
+#   cores under the same 35 W cap lose more: x0.75 for 8 cores, x0.65 for
+#   8P+8E.
+# - Hybrid (12th/13th gen): the P-core Xeon sibling (E-2488) plus E-core credit,
+#   +15% for 4 E-cores, +30% for 8.
+# - Ryzen PRO G/GE: on the 5800X like the fleet anchor, so they share its error.
+#   0.88 is the anchor's own 5700G scale; the rest is core count, Zen 2 vs 3
+#   and the 35 W cap.
+
+[[proxy]]
+name = "Intel Core i5-8500"
+of = "Intel Xeon E-2126G"
+cores = 6
+threads = 6
+year = 2018
+tdp_w = 65
+scale = 0.95
+sd = 0.07
+
+[[proxy]]
+name = "Intel Core i5-8500T"
+of = "Intel Core i5-8600T"
+cores = 6
+threads = 6
+year = 2018
+tdp_w = 35
+scale = 0.95
+sd = 0.08
+
+[[proxy]]
+name = "Intel Core i7-8700"
+of = "Intel Xeon E-2176G"
+cores = 6
+threads = 12
+year = 2017
+tdp_w = 65
+scale = 0.95
+sd = 0.07
+
+[[proxy]]
+name = "Intel Core i7-8700T"
+of = "Intel Xeon E-2176G"
+cores = 6
+threads = 12
+year = 2018
+tdp_w = 35
+scale = 0.84
+sd = 0.10
+
+[[proxy]]
+name = "Intel Core i7-10700"
+of = "Intel Xeon E-2288G"
+cores = 8
+threads = 16
+year = 2020
+tdp_w = 65
+scale = 0.92
+sd = 0.08
+
+[[proxy]]
+name = "Intel Core i7-10700T"
+of = "Intel Xeon E-2278G"
+cores = 8
+threads = 16
+year = 2020
+tdp_w = 35
+scale = 0.75
+sd = 0.12
+
+[[proxy]]
+name = "Intel Core i7-11700"
+of = "Intel Xeon E-2378"
+cores = 8
+threads = 16
+year = 2021
+tdp_w = 65
+scale = 1.00
+sd = 0.07
+
+[[proxy]]
+name = "Intel Core i7-12700"
+of = "Intel Xeon E-2488"
+cores = 12
+threads = 20
+year = 2022
+tdp_w = 65
+# 8P + 4E. The E-2488 numbers were taken on DDR5; an OptiPlex 7000 is DDR4,
+# so this may run up to ~10% high.
+scale = 1.0925 # 0.95 x 1.15
+sd = 0.12
+
+[[proxy]]
+name = "Intel Core i7-13700"
+of = "Intel Xeon E-2488"
+cores = 16
+threads = 24
+year = 2023
+tdp_w = 65
+scale = 1.30 # 8P + 8E
+sd = 0.12
+
+[[proxy]]
+name = "Intel Core i7-13700T"
+of = "Intel Xeon E-2488"
+cores = 16
+threads = 24
+year = 2023
+tdp_w = 35
+scale = 0.845 # 1.30 x 0.65
+sd = 0.15
+
+[[proxy]]
+name = "AMD Ryzen 9 5950X"
+of = "AMD Ryzen 7 5800X"
+cores = 16
+threads = 32
+year = 2020
+tdp_w = 105
+# Twice the 5800X's cores at a lower all-core clock, on the same two channels.
+scale = 1.70
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen 7 PRO 5750GE"
+of = "AMD Ryzen 7 5800X"
+cores = 8
+threads = 16
+year = 2021
+tdp_w = 35
+scale = 0.748 # 0.88 x 0.85: a 5700G held to 35 W
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen 5 PRO 5650GE"
+of = "AMD Ryzen 7 5800X"
+cores = 6
+threads = 12
+year = 2021
+tdp_w = 35
+scale = 0.634 # 0.88 x 0.72
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen 7 PRO 4750GE"
+of = "AMD Ryzen 7 5800X"
+cores = 8
+threads = 16
+year = 2020
+tdp_w = 35
+scale = 0.616 # 0.88 x 0.70: Zen 2, 35 W
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen 5 PRO 4650GE"
+of = "AMD Ryzen 7 5800X"
+cores = 6
+threads = 12
+year = 2020
+tdp_w = 35
+scale = 0.528 # 0.88 x 0.60
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen 5 PRO 4650G"
+of = "AMD Ryzen 7 5800X"
+cores = 6
+threads = 12
+year = 2020
+tdp_w = 65
+scale = 0.581 # 0.88 x 0.66
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen 5 PRO 8500GE"
+of = "AMD EPYC 4244P"
+cores = 6
+threads = 12
+year = 2024
+tdp_w = 35
+# 2 Zen 4 + 4 Zen 4c cores at 35 W, on the 6-core Zen 4 EPYC.
+scale = 0.75
+sd = 0.12

@@ -1,7 +1,7 @@
 import pytest
 
 from lowball.buildsheet import BuildSheet, Drive, Offer
-from lowball.score import appraise
+from lowball.score import appraise, slot_capacity
 
 GOOD_SELLER = Offer(price_usd=400.0, shipping_usd=50.0, seller_feedback=5000, seller_positive_pct=99.9)
 
@@ -35,7 +35,10 @@ def test_make_whole_prices_ram_and_scratch(catalog, fleet):
     assert a.topups["ram"] == pytest.approx(82 * 0.5)
     assert a.topups["scratch ssd"] == 40.0
     assert a.capex_usd.p50 == pytest.approx(450.0 + 41.0 + 40.0)
-    assert a.fne_as_listed.p50 < a.fne.p50 / 3
+    # 7 slots fit in 32 GB. Their 14 busy threads each get a core of the 28, so
+    # they keep 14 / (28 + 0.16 x 28) of the made-whole throughput, not 7/28.
+    assert a.slots_as_listed.p50 == 7
+    assert a.fne_as_listed.p50 == pytest.approx(a.fne.p50 * 14 / 32.48, rel=0.02)
     assert any("runs short" in f for f in a.flags)
 
 
@@ -61,7 +64,7 @@ def test_family_widens_interval(catalog, fleet):
 
 def test_risk_flags(catalog, fleet):
     shady = Offer(price_usd=50.0, seller_feedback=3, seller_positive_pct=90.0)
-    a = appraise(BuildSheet(cpu="EPYC 7551P", condition="as-is", missing=["rails"]), shady, catalog, fleet)
+    a = appraise(BuildSheet(cpu="Xeon E5-2680 v4", condition="as-is", missing=["rails"]), shady, catalog, fleet)
     flags = " | ".join(a.flags)
     assert "low seller feedback (3)" in flags
     assert "positive feedback 90.0%" in flags
@@ -87,3 +90,61 @@ def test_deterministic(catalog, fleet):
     assert (
         appraise(sheet, GOOD_SELLER, catalog, fleet).to_dict() == appraise(sheet, GOOD_SELLER, catalog, fleet).to_dict()
     )
+
+
+def test_slot_capacity_matches_the_measured_fleet_experiment():
+    # 5700G, 8 cores / 16 threads: doubling 4 -> 8 slots bought 1.16x (241f1ea3).
+    assert slot_capacity(8, 8, 16, 2, 0.16) / slot_capacity(4, 8, 16, 2, 0.16) == pytest.approx(1.16)
+    # No SMT: capacity is linear until the cores run out.
+    assert slot_capacity(3, 6, 6, 2, 0.16) == 6
+    assert slot_capacity(4, 6, 6, 2, 0.16) == 6
+
+
+def test_policy_cap_scores_fewer_faster_slots(catalog, fleet):
+    capped = appraise(
+        BuildSheet(cpu="AMD Ryzen 7 5700G", cpu_count=1, ram_gb=32), GOOD_SELLER, catalog, fleet, max_slots=4
+    )
+    assert capped.cpu_slots.p50 == 4
+    assert capped.fne.p50 == pytest.approx(8 / 9.28, rel=0.01)
+
+
+def test_slower_nic_is_priced(catalog, fleet):
+    a = appraise(
+        BuildSheet(cpu="EPYC 7551P", cpu_count=1, ram_gb=256, nic_gbps=1, drives=[Drive("ssd", 480)]),
+        GOOD_SELLER,
+        catalog,
+        fleet,
+    )
+    assert a.topups == {"2.5 GbE NIC": 30.0}
+    assert any("1 GbE network" in f for f in a.flags)
+    fast = appraise(
+        BuildSheet(cpu="EPYC 7551P", cpu_count=1, ram_gb=256, nic_gbps=10, drives=[Drive("ssd", 480)]),
+        GOOD_SELLER,
+        catalog,
+        fleet,
+    )
+    assert fast.topups == {}
+
+
+def test_a_listing_priced_at_its_ceiling_ties_the_benchmark(catalog, fleet):
+    sheet = BuildSheet(cpu="Xeon E5-2680 v4", cpu_count=2, ram_gb=128, drives=[Drive("ssd", 480)])
+    bench = {"b": {"tco_per_fne": 600.0}}
+    ceiling = appraise(sheet, Offer(seller_feedback=5000), catalog, fleet, benchmarks=bench).ceilings["b"]
+    at = appraise(sheet, Offer(price_usd=ceiling["usd"], seller_feedback=5000), catalog, fleet)
+    assert at.best_tco() == pytest.approx(600.0, rel=0.03)
+
+
+def test_ceiling_takes_the_cheaper_valuation(catalog, fleet):
+    sheet = BuildSheet(cpu="Xeon E5-2680 v4", cpu_count=2, ram_gb=32, ram_type="ddr4", drives=[Drive("ssd", 480)])
+    bench = {"b": {"tco_per_fne": 600.0}}
+    fleet.topup["ram_usd_per_gb"]["ddr4"] = 0.0
+    assert appraise(sheet, GOOD_SELLER, catalog, fleet, benchmarks=bench).ceilings["b"]["mode"] == "made whole"
+    fleet.topup["ram_usd_per_gb"]["ddr4"] = 1000.0
+    assert appraise(sheet, GOOD_SELLER, catalog, fleet, benchmarks=bench).ceilings["b"]["mode"] == "as listed"
+
+
+def test_single_socket_parts_need_no_socket_count(catalog, fleet):
+    a = appraise(BuildSheet(cpu="EPYC 7551P"), GOOD_SELLER, catalog, fleet)
+    assert not any("socket count" in f for f in a.flags)
+    b = appraise(BuildSheet(cpu="Xeon E5-2680 v4", form_factor="2u"), GOOD_SELLER, catalog, fleet)
+    assert "socket count unknown; assumed 1 (server chassis: may be 2)" in b.flags

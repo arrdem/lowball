@@ -14,7 +14,7 @@ from lowball.buildsheet import BuildSheet, Fleet, Offer
 from lowball.catalog import DEFAULT_BUNDLE, Catalog
 from lowball.extract import LlmConfig
 from lowball.importers import spec
-from lowball.score import appraise
+from lowball.score import appraise, benchmark_tcos
 from lowball.server import create_app
 from lowball.store import Store
 
@@ -58,31 +58,31 @@ def appraise_cmd(ctx, sheet, price, shipping):
         offer.price_usd = price
     if shipping is not None:
         offer.shipping_usd = shipping
-    result = appraise(
-        BuildSheet.from_dict(data.get("sheet", data)),
-        offer,
-        Catalog.load(ctx.obj["bundle"]),
-        Fleet.load(ctx.obj["fleet"]),
-    )
+    cat, fl = Catalog.load(ctx.obj["bundle"]), Fleet.load(ctx.obj["fleet"])
+    result = appraise(BuildSheet.from_dict(data.get("sheet", data)), offer, cat, fl, benchmarks=benchmark_tcos(cat, fl))
     _dump(result.to_dict())
 
 
 @cli.command()
 @click.pass_context
 def fleet(ctx):
-    """Appraise our own nodes: a sanity check on the anchor and the priors."""
+    """Appraise our own nodes and the benchmarks: a sanity check on the anchor and the priors."""
     cat, fl = Catalog.load(ctx.obj["bundle"]), Fleet.load(ctx.obj["fleet"])
     for node in fl.nodes:
         if "cpu" not in node:
             click.echo(f"{node['name']:10} {node['role']:14} (no CPU on record)")
             continue
         sheet = BuildSheet(cpu=node["cpu"], cpu_count=node["sockets"], ram_gb=node["ram_gib"], drives=[])
-        a = appraise(sheet, Offer(seller_feedback=10**6), cat, fl)
+        whole = appraise(sheet, Offer(seller_feedback=10**6), cat, fl)
+        conf = appraise(sheet, Offer(seller_feedback=10**6), cat, fl, max_slots=node.get("slots"))
         click.echo(
             f"{node['name']:10} {node['role']:14} {node['cpu']:30} "
-            f"FNE {a.fne.p10:5.2f} / {a.fne.p50:5.2f} / {a.fne.p90:5.2f}  "
-            f"(x{len(node.get('hosts', [])) or 1}, {node.get('slots', '?')} slots configured)"
+            f"FNE {whole.fne.p50:5.2f} whole machine, {conf.fne.p50:5.2f} at {node.get('slots', '?')} slots "
+            f"(x{len(node.get('hosts', [])) or 1})"
         )
+    click.echo("benchmarks (3-year cost per FNE):")
+    for name, b in benchmark_tcos(cat, fl).items():
+        click.echo(f"  {name:14} ${b['tco_per_fne']:7.0f}  {b['label']} at ${b['price_usd']:,.0f}")
 
 
 @cli.command()
