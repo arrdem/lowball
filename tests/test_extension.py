@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from lowball.extract import LlmConfig
-from lowball.server import create_app
+from lowball.server import EXTENSION_VERSION, create_app
 from lowball.store import Store
 
 EXT = Path(__file__).parent.parent / "extension"
@@ -36,9 +36,15 @@ def test_content_scripts_cover_items_searches_and_descriptions(manifest):
     assert matches["*://www.ebay.com/sch/*"]["js"] == ["common.js", "search.js"]
     # Description iframes are read from inside the frame the browser already
     # loaded, never re-fetched.
+    assert matches["*://www.backmarket.com/*/p/*"]["js"] == ["common.js", "item.js"]
     desc = matches["*://*.ebaydesc.com/*"]
     assert desc["all_frames"] is True
     assert "fetch(" not in (EXT / "desc.js").read_text()
+
+
+def test_item_urls_keep_only_what_picks_the_offer():
+    # eBay's configuration and Back Market's grade; tracking parameters go.
+    assert 'const KEEP = ["var", "l", "Item"];' in (EXT / "item.js").read_text()
 
 
 def test_extension_never_fetches_ebay(manifest):
@@ -49,8 +55,24 @@ def test_extension_never_fetches_ebay(manifest):
 
 
 def test_host_permissions_reach_the_service(manifest):
-    hosts = manifest["host_permissions"]
-    assert "http://localhost/*" in hosts and "*://*.ebaydesc.com/*" in hosts
+    # Granted once: new sites and a non-local service URL need no re-grant.
+    assert manifest["host_permissions"] == ["<all_urls>"]
+
+
+def test_content_scripts_run_only_on_pages_lowball_parses(manifest):
+    # Blanket permission, narrow reach: item.js posts the whole page to the
+    # service, so it must never run on an arbitrary site.
+    matches = [m for cs in manifest["content_scripts"] for m in cs["matches"]]
+    assert matches and not any(m in ("<all_urls>", "*://*/*") or m.startswith("*://*/") for m in matches)
+    assert all(
+        re.match(
+            r"^\*://(www\.ebay\.com|www\.backmarket\.com|www\.theserverstore\.com|www\.newegg\.com|\*\.ebaydesc\.com)/",
+            m,
+        )
+        for m in matches
+    )
+    # The one site-wide match only captures a page with TSS's add-to-cart form.
+    assert "form#add, form[action*='add_cart']" in (EXT / "item.js").read_text()
     default = re.search(r'DEFAULT_SERVICE = "([^"]+)"', (EXT / "background.js").read_text()).group(1)
     assert default == "http://localhost:8790"
 
@@ -60,3 +82,8 @@ def test_routes_exist_on_the_service(catalog, fleet):
     assert used == {"/capture/item", "/capture/search"}
     app = create_app(Store(":memory:"), catalog, fleet, LlmConfig())
     assert used <= {r.path for r in app.routes}
+
+
+def test_the_service_expects_this_extension(manifest):
+    # Bump both together: a mismatch tells the panel it is drawing new numbers with old words.
+    assert manifest["version"] == EXTENSION_VERSION

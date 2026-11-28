@@ -28,3 +28,21 @@
 .lowball-cpu { color: #667; font-size: 11px; }
 .lowball-under { color: #1a7f37; font-weight: 600; }
 .lowball-over { color: #a40; }
+.lowball-starved { color: #a40; font-weight: 600; margin-bottom: 8px; }
+.lowball-pick { color: #1a7f37; font-weight: 600; margin-bottom: 8px; }
+.lowball-pick-risky { color: #9a6700; }
+.lowball-vars { border-collapse: collapse; width: 100%; font-size: 12px; margin: 6px 0; }
+.lowball-vars td { padding: 2px 4px; border-top: 1px solid #eee; }
+.lowball-vars td:nth-child(n+2) { text-align: right; white-space: nowrap; }
+.lowball-head-var td { background: #f4f6f8; font-weight: 600; }
+.lowball-vars td:first-child { font-size: 11px; }
+.lowball-badge.lowball-seen { border-left: 3px solid #667; }
+.lowball-badge.lowball-seen-buy { border-left-color: #1a7f37; }
+.lowball-badge.lowball-seen-risky { border-left-color: #9a6700; }
+.lowball-badge.lowball-seen-pass { border-left-color: #a40; }
+.lowball-seen-line { font-weight: 600; color: #445; }
+.lowball-seen-line.lowball-seen-buy { color: #1a7f37; }
+.lowball-seen-line.lowball-seen-risky { color: #9a6700; }
+.lowball-seen-line.lowball-seen-pass { color: #a40; }
+li.lowball-passed { opacity: 0.45; }
+li.lowball-passed:hover { opacity: 1; }

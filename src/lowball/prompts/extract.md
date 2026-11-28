@@ -8,8 +8,10 @@ Field rules:
 
 - cpu: the processor model as written, e.g. "Intel Xeon E5-2680 v4". Drop
   clock speeds and core counts. If the listing gives only a family with
-  unknown digits ("E5-26xx v3"), copy that. null if no processor is named or
-  the listing says the CPU is not included.
+  unknown digits ("E5-26xx v3"), copy that. When the listing names the CPU
+  more than once, give the most specific: a title saying "i7-10th" and a
+  description saying "Intel i7-10700" is "Intel i7-10700". null if no
+  processor is named or the listing says the CPU is not included.
 - cpu_count: number of processors installed (sockets populated), NOT cores.
   "2x", "dual" and "Number of Processors: 2" all mean 2.
 - ram_gb: total installed RAM in GB. "8x 16GB" is 128. null if not stated or

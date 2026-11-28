@@ -1,6 +1,6 @@
 """Listing text -> build sheet, via any OpenAI-compatible chat endpoint.
 
-llama-server, Ollama's /v1 and doorman all accept `response_format` with a
+llama-server, Ollama's /v1 and vLLM all accept `response_format` with a
 JSON schema, so the model's output is constrained to a build sheet plus an
 `evidence` quote per field. `ground()` then drops any field whose quote is not
 actually in the listing: the model may transcribe, never invent.
@@ -88,6 +88,24 @@ def _fold(s: str) -> str:
     return " ".join(re.sub(r"[^\w.%/+-]+", " ", s.casefold()).split())
 
 
+def _quoted(quote: str, hay: str) -> bool:
+    """Whether a quote is verbatim in the folded listing text.
+
+    Models elide ("no RAM included. ... outer rails not included."): a quote
+    split on "..." or "…" counts when every piece appears, in order.
+    """
+    pos = 0
+    for piece in re.split(r"\s*(?:\.\.\.|…)\s*", quote):
+        folded = _fold(piece)
+        if not folded:
+            continue
+        at = hay.find(folded, pos)
+        if at < 0:
+            return False
+        pos = at + len(folded)
+    return pos > 0
+
+
 def _empty(v) -> bool:
     return v is None or v == [] or v == ""
 
@@ -106,8 +124,9 @@ def ground(data: dict, source: str) -> tuple[BuildSheet, list[str]]:
         if _empty(v):
             continue
         quote = evidence.get(k)
-        if not quote or _fold(quote) not in hay:
-            warnings.append(f"dropped {k}={v!r}: evidence {quote!r} is not in the listing")
+        if not quote or not _quoted(quote, hay):
+            why = "no quote given" if not quote else f"quote {quote!r} is not in the listing"
+            warnings.append(f"ignored {k}={v!r} from the model: {why}")
             continue
         kept[k] = v
         kept["evidence"][k] = quote

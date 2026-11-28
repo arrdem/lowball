@@ -1,7 +1,9 @@
+import json
+
 import pytest
 
 from lowball.buildsheet import BuildSheet, Drive, Offer
-from lowball.score import appraise, slot_capacity
+from lowball.score import appraise, slot_capacity, verdict
 
 GOOD_SELLER = Offer(price_usd=400.0, shipping_usd=50.0, seller_feedback=5000, seller_positive_pct=99.9)
 
@@ -32,14 +34,17 @@ def test_make_whole_prices_ram_and_scratch(catalog, fleet):
     sheet = BuildSheet(cpu="Xeon E5-2680 v4", cpu_count=2, ram_gb=32, ram_type="ddr4", ram_registered=True)
     a = appraise(sheet, GOOD_SELLER, catalog, fleet)
     # 28 slots x 4 GiB + 2 GiB reserve = 114 GiB; 82 GiB short at $0.50.
-    assert a.topups["ram"] == pytest.approx(82 * 0.5)
+    # 82 GiB short, bought as six 16 GB sticks.
+    assert a.topups["ram"] == pytest.approx(96 * 0.5)
     assert a.topups["scratch ssd"] == 40.0
-    assert a.capex_usd.p50 == pytest.approx(450.0 + 41.0 + 40.0)
+    assert a.capex_usd.p50 == pytest.approx(450.0 + 48.0 + 40.0)
     # 7 slots fit in 32 GB. Their 14 busy threads each get a core of the 28, so
     # they keep 14 / (28 + 0.16 x 28) of the made-whole throughput, not 7/28.
     assert a.slots_as_listed.p50 == 7
     assert a.fne_as_listed.p50 == pytest.approx(a.fne.p50 * 14 / 32.48, rel=0.02)
-    assert any("runs short" in f for f in a.flags)
+    # 7 of 28 slots is less than half: headlined, not footnoted.
+    assert a.flags[0].startswith("RAM-starved: 32 GB runs 7 of 28 slots")
+    assert "6 x 16 GB" in a.flags[0]
 
 
 def test_unknown_ram_has_no_as_listed_figure(catalog, fleet):
@@ -148,3 +153,33 @@ def test_single_socket_parts_need_no_socket_count(catalog, fleet):
     assert not any("socket count" in f for f in a.flags)
     b = appraise(BuildSheet(cpu="Xeon E5-2680 v4", form_factor="2u"), GOOD_SELLER, catalog, fleet)
     assert "socket count unknown; assumed 1 (server chassis: may be 2)" in b.flags
+
+
+def test_slot_speed_is_in_fleet_slots(catalog, fleet):
+    # The anchor's own slots are 1.0 by definition; a slot's speed is FNE per slot x the anchor's slots.
+    a = appraise(BuildSheet(cpu="AMD Ryzen 7 5700G", ram_gb=64), GOOD_SELLER, catalog, fleet)
+    assert a.slot_speed.p50 == pytest.approx(1.0)
+    b = appraise(BuildSheet(cpu="Xeon E5-2680 v4", cpu_count=2, ram_gb=512), GOOD_SELLER, catalog, fleet)
+    assert b.slot_speed.p50 == pytest.approx(b.fne_per_slot.p50 * 8, rel=0.02)
+    assert b.to_dict()["slot_speed"]["p50"] == pytest.approx(b.slot_speed.p50, abs=0.01)
+
+
+def test_no_ram_included_is_zero_not_unknown(catalog, fleet):
+    sheet = BuildSheet(cpu="Xeon E5-2680 v4", cpu_count=2, ram_type="ddr4", missing=["ram", "storage"])
+    a = appraise(sheet, Offer(price_usd=500.0, seller_feedback=5000), catalog, fleet)
+    assert a.slots_as_listed.p50 == 0 and a.fne_as_listed.p50 == 0
+    assert a.tco_per_fne_as_listed is None  # runs nothing as listed: no cost per FNE, and no infinity in the JSON
+    assert a.flags[0].startswith("no RAM included: runs 0 of 28 slots as listed; using it takes")
+    assert not any(f.startswith("RAM not listed") for f in a.flags)
+    json.dumps(a.to_dict(), allow_nan=False)
+
+
+def test_slow_slots_are_never_a_buy():
+    a = {"ceilings": {"b": {"usd": 900.0}}, "flags": [], "slot_speed": {"p50": 0.45}}
+    v = verdict(a, 100.0, "b", min_slot_speed=1.0)
+    assert (v["verdict"], v["margin_usd"]) == ("slow", 800.0)
+    assert v["reason"] == "x0.45 a fleet slot, under the x1.00 minimum"
+    assert verdict(a, 100.0, "b")["verdict"] == "buy"  # no floor, no gate
+    assert verdict(a | {"slot_speed": {"p50": 1.02}}, 100.0, "b", min_slot_speed=1.0)["verdict"] == "buy"
+    # Captures from before slot_speed: FNE per slot x 8.
+    assert verdict({"ceilings": a["ceilings"], "fne_per_slot": {"p50": 0.05}}, 100.0, "b", 1.0)["verdict"] == "slow"
