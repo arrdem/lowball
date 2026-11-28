@@ -3,6 +3,7 @@ import math
 import pytest
 
 from lowball.catalog import Catalog
+from lowball.names import normalize
 
 
 def test_exact(catalog):
@@ -23,11 +24,11 @@ def test_suffix_only_when_bare_number_missing(catalog):
     assert r.candidates[0][0].key == "epyc 7551p"
 
 
-def test_family_is_even_over_matches(catalog):
+def test_family_is_scored_as_its_slowest_member(catalog):
     r = catalog.resolve("Xeon E5-26xx v3")
     assert r.how == "family"
-    assert sorted(c.key for c, _ in r.candidates) == ["xeon e5-2680 v3", "xeon e5-2690 v3"]
-    assert all(math.isclose(w, 0.5) for _, w in r.candidates)
+    assert [(c.key, w) for c, w in r.candidates] == [("xeon e5-2680 v3", 1.0)]
+    assert [c.key for c in r.family] == ["xeon e5-2680 v3", "xeon e5-2690 v3"]
 
 
 def test_unknown(catalog):
@@ -91,3 +92,66 @@ def test_proxy_may_not_chain(catalog):
     }
     with pytest.raises(ValueError, match="another proxy"):
         Catalog.from_data(_bundle(catalog), chain)
+
+
+def test_sharpen_prefers_the_one_model_named_in_the_family(catalog):
+    text = "TITLE: Dell R730 E5-26xx v3\nDESCRIPTION:\nCPUs: 2x Intel Xeon E5-2690 v3 2.6GHz"
+    assert catalog.sharpen("E5-26xx v3", text) == "Intel Xeon E5-2690 v3"
+    # Two models in the family, or one outside it: no better than the family.
+    assert catalog.sharpen("E5-26xx v3", "E5-2680 v3 or E5-2690 v3") is None
+    assert catalog.sharpen("E5-26xx v3", "upgradable to E5-2680 v4") is None
+    # A CPU the catalog already places is left alone.
+    assert catalog.sharpen("E5-2680 v3", "E5-2690 v3") is None
+    # A CPU it cannot place takes the only model the listing names.
+    assert catalog.sharpen("Xeon Gold", "Supermicro board with an EPYC 7551P") == "AMD EPYC 7551P"
+    assert catalog.sharpen(None, "EPYC 7551P") is None
+
+
+def test_bias_moves_a_family_against_everything_else_but_not_within_it():
+    base = Catalog.from_data(
+        {"cpus": {normalize("Intel Xeon E5-2680 v4"): _intel(), normalize("AMD EPYC 7551P"): _amd()}}, {}, "t"
+    )
+    biased = Catalog.from_data(
+        {"cpus": {normalize("Intel Xeon E5-2680 v4"): _intel(), normalize("AMD EPYC 7551P"): _amd()}},
+        {"bias": [{"name": "x", "match": "^xeon", "scale": 0.5, "sd": 0.2}]},
+        "t",
+    )
+    i, a = biased.cpus["xeon e5-2680 v4"], biased.cpus["epyc 7551p"]
+    assert i.gcc.median == pytest.approx(base.cpus["xeon e5-2680 v4"].gcc.median * 0.5)
+    assert i.gcc.basis.endswith("+bias:x") and a.bias_key is None
+    # One shared draw: its error lands on the family as a whole.
+    z = {"xeon e5-2680 v4": 0.0, "bias:x": 1.0}
+    assert i.log_score(z.get) == pytest.approx(i.gcc.mu + 0.2)
+    assert math.isclose(a.log_score(lambda k: 0.0), a.gcc.mu)
+
+
+def _intel():
+    return {
+        "name": "Intel Xeon E5-2680 v4",
+        "cores": 14,
+        "threads": 28,
+        "gcc": {"mu": 3.8, "sd": 0.05, "n": 3, "basis": "cint2017"},
+    }
+
+
+def _amd():
+    return {
+        "name": "AMD EPYC 7551P",
+        "cores": 32,
+        "threads": 64,
+        "gcc": {"mu": 4.6, "sd": 0.05, "n": 3, "basis": "cint2017"},
+    }
+
+
+def test_a_brand_alone_is_not_a_cpu():
+    bundle = {
+        "cpus": {
+            "xeon": {
+                "name": "Intel Xeon",
+                "cores": 1,
+                "threads": 2,
+                "gcc": {"mu": -0.2, "sd": 0.1, "n": 1, "basis": "cint2006"},
+            }
+        }
+    }
+    assert Catalog.from_data(bundle, {}, "t").resolve("Xeon").how == "none"

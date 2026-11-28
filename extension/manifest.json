@@ -1,40 +1,99 @@
 {
   "manifest_version": 3,
   "name": "lowball",
-  "version": "0.1.0",
-  "description": "Appraise eBay hardware listings as Bazel CI workers, via a local lowball service.",
+  "version": "0.5.0",
+  "description": "Appraise secondhand hardware listings (eBay, Back Market, The Server Store, Newegg) as Bazel CI workers, via a local lowball service.",
   "browser_specific_settings": {
     "gecko": {
       "id": "lowball@tirefireind.us",
       "strict_min_version": "128.0"
     }
   },
-  "permissions": ["storage"],
+  "permissions": [
+    "storage"
+  ],
   "host_permissions": [
-    "*://www.ebay.com/*",
-    "*://*.ebaydesc.com/*",
-    "http://localhost/*",
-    "http://127.0.0.1/*"
+    "<all_urls>"
   ],
   "background": {
-    "scripts": ["background.js"]
+    "scripts": [
+      "background.js"
+    ]
   },
   "content_scripts": [
     {
-      "matches": ["*://www.ebay.com/itm/*"],
-      "js": ["common.js", "item.js"],
-      "css": ["lowball.css"],
+      "matches": [
+        "*://www.ebay.com/itm/*"
+      ],
+      "js": [
+        "common.js",
+        "item.js"
+      ],
+      "css": [
+        "lowball.css"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["*://www.ebay.com/sch/*"],
-      "js": ["common.js", "search.js"],
-      "css": ["lowball.css"],
+      "matches": [
+        "*://www.ebay.com/sch/*"
+      ],
+      "js": [
+        "common.js",
+        "search.js"
+      ],
+      "css": [
+        "lowball.css"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["*://*.ebaydesc.com/*"],
-      "js": ["desc.js"],
+      "matches": [
+        "*://www.backmarket.com/*/p/*"
+      ],
+      "js": [
+        "common.js",
+        "item.js"
+      ],
+      "css": [
+        "lowball.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://www.theserverstore.com/*"
+      ],
+      "js": [
+        "common.js",
+        "item.js"
+      ],
+      "css": [
+        "lowball.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://www.newegg.com/p/*",
+        "*://www.newegg.com/*/p/*"
+      ],
+      "js": [
+        "common.js",
+        "item.js"
+      ],
+      "css": [
+        "lowball.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://*.ebaydesc.com/*"
+      ],
+      "js": [
+        "desc.js"
+      ],
       "all_frames": true,
       "run_at": "document_idle"
     }

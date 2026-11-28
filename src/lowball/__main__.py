@@ -10,11 +10,12 @@ import uvicorn
 
 from lowball import bench as bench_mod
 from lowball import calibrate as cal
+from lowball import fixtures
 from lowball.buildsheet import BuildSheet, Fleet, Offer
 from lowball.catalog import DEFAULT_BUNDLE, Catalog
 from lowball.extract import LlmConfig
 from lowball.importers import spec
-from lowball.score import appraise, benchmark_tcos
+from lowball.score import appraise, benchmark_tcos, verdict
 from lowball.server import create_app
 from lowball.store import Store
 
@@ -97,7 +98,7 @@ def fleet(ctx):
 @click.option("--llm-url", default=LlmConfig.base_url, show_default=True, help="OpenAI-compatible /v1 base URL.")
 @click.option("--model", default=LlmConfig.model, show_default=True)
 @click.option("--reasoning-budget", default=LlmConfig.reasoning_budget, show_default=True, type=int)
-@click.option("--llm-token-file", type=click.File(), help="Bearer token for the LLM endpoint (e.g. doorman).")
+@click.option("--llm-token-file", type=click.File(), help="Bearer token for an authenticating LLM endpoint.")
 @click.pass_context
 def serve(ctx, host, port, db, llm_url, model, reasoning_budget, llm_token_file):
     """Run the local service the browser extension posts captures to."""
@@ -112,22 +113,68 @@ def serve(ctx, host, port, db, llm_url, model, reasoning_budget, llm_token_file)
 
 
 @cli.command()
-@click.argument("item_id")
+@click.option(
+    "--db", type=click.Path(path_type=Path, exists=True), default=Path.home() / ".local/share/lowball/lowball.db"
+)
+@click.option("--passed", is_flag=True, help="Include picks a later look rated a pass.")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def picks(ctx, db, passed, as_json):
+    """Every listing rated a buy or a risky buy, widest margin first."""
+    store = Store(db)
+    cat, fl = Catalog.load(ctx.obj["bundle"]), Fleet.load(ctx.obj["fleet"])
+    bench = next(iter(benchmark_tcos(cat, fl)), None)
+    floor = fl.slotting.get("min_slot_speed")
+    store.backfill_picks(lambda li, a: verdict(a, li.get("price_usd"), bench, floor))
+    rows = store.picks(include_passed=passed)
+    if as_json:
+        _dump(rows)
+        return
+    for p in rows:
+        click.echo(
+            f"{p['verdict']:5} ${p['price']:>7,.0f}  ceiling ${p['ceiling']:>7,.0f}  margin {p['margin']:>+6,.0f}  "
+            f"{p['first_rated_at'][:10]}  {p['title']}\n      "
+            + (f"{p['variation']} ({p['configs']})\n      " if p.get("variation") else "")
+            + p["url"]
+        )
+
+
+@cli.command()
+@click.argument("item")
 @click.option(
     "--db", type=click.Path(path_type=Path, exists=True), default=Path.home() / ".local/share/lowball/lowball.db"
 )
 @click.option("--out", type=click.Path(file_okay=False, path_type=Path), required=True)
-def fixture(item_id, db, out):
-    """Dump a captured listing page as a parser test fixture."""
-    page = Store(db).page(item_id)
+@click.option("--raw", is_flag=True, help="Write the whole captured page, session and all. Never commit one.")
+def fixture(item, db, out, raw):
+    """Write a captured listing page as a parser test fixture.
+
+    ITEM is a lowball item id (an eBay item number, `bm-<uuid>` for Back
+    Market) or the listing's URL. The page is reduced to what lowball's parser
+    for its site reads, and refused if anything from your session survives.
+    """
+    iid = fixtures.item_id(item) if "://" in item else item
+    if not iid:
+        raise click.ClickException(f"not a listing lowball reads: {item}")
+    store = Store(db)
+    page = store.page(iid)
+    if page is None and "://" in item and (found := store.item_at(item)):
+        # A Newegg URL without `?Item=` names the product, not the offer a capture is keyed by.
+        iid, page = found, store.page(found)
     if page is None:
-        raise click.ClickException(f"no full capture of item {item_id}")
-    html, desc, url = page
+        raise click.ClickException(f"no full capture of item {iid}; open its page with the extension running first")
+    html, desc, url, captured_at = page
+    stem = f"item-{iid}" if raw else fixtures.name(iid)
+    if not raw:
+        try:
+            html, desc = fixtures.reduce_page(html, url, captured_at), fixtures.reduce_description(desc)
+        except fixtures.SessionDataError as e:
+            raise click.ClickException(f"{e}; not written") from e
     out.mkdir(parents=True, exist_ok=True)
-    (out / f"item-{item_id}.html").write_text(html)
+    (out / f"{stem}.html").write_text(html)
     if desc:
-        (out / f"item-{item_id}.desc.html").write_text(desc)
-    click.echo(f"wrote {out}/item-{item_id}.html ({url})", err=True)
+        (out / f"{stem}.desc.html").write_text(desc)
+    click.echo(f"wrote {out}/{stem}.html ({url})", err=True)
 
 
 @cli.command()

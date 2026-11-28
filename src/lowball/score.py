@@ -30,7 +30,7 @@ import json
 import math
 import random
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from lowball.buildsheet import BuildSheet, Drive, Fleet, Offer
 from lowball.catalog import Catalog, Cpu, Resolution
@@ -69,6 +69,9 @@ class Appraisal:
     fne: Interval | None = None  # made whole
     fne_as_listed: Interval | None = None
     fne_per_slot: Interval | None = None  # made whole; the fleet node is 1/8
+    # One slot's speed with every slot busy, in fleet slots: 1.0 is a slot on
+    # the anchor node, so "64 slots at 0.63" compares directly with ours.
+    slot_speed: Interval | None = None
     watts_idle: Interval | None = None
     watts_load: Interval | None = None
     power_basis: str | None = None
@@ -102,6 +105,7 @@ class Appraisal:
             "fne",
             "fne_as_listed",
             "fne_per_slot",
+            "slot_speed",
             "watts_idle",
             "watts_load",
             "annual_power_usd",
@@ -229,6 +233,9 @@ def appraise(
     worth). `benchmarks` maps a name to {"tco_per_fne": ...} (see
     `benchmark_tcos`); each gets a bid ceiling.
     """
+    if sheet.ram_gb is None and any(_NO_RAM.search(m) for m in sheet.missing):
+        # "No RAM included" is a known 0 GB, not an unknown: it runs nothing as listed.
+        sheet = replace(sheet, ram_gb=0.0)
     res = catalog.resolve(sheet.cpu) if sheet.cpu else Resolution("", "none")
     out = Appraisal(resolution=res, flags=_risk_flags(sheet, offer))
     if not res.ok:
@@ -238,9 +245,16 @@ def appraise(
         names = ", ".join(c.name for c, _ in res.candidates)
         out.flags.append(f"CPU {sheet.cpu!r} matched loosely: {names}")
     elif res.how == "family":
-        out.flags.append(f"CPU named by family only; {len(res.candidates)} candidates")
+        out.flags.append(
+            f"CPU named by family only ({len(res.family)} parts); scored as its slowest, the {res.candidates[0][0].name}"
+        )
     if any(c.gcc.basis.startswith("proxy:") for c, _ in res.candidates):
         out.flags.append("score is a proxy prior, not a published result")
+    # A correction matters only where it splits this part from the anchor.
+    anchor_bias = {c.bias_key for c, _ in catalog.resolve(fleet.anchor["cpu"]).candidates}
+    biases = sorted({k.removeprefix("bias:") for k in ({c.bias_key for c, _ in res.candidates} ^ anchor_bias) if k})
+    if biases:
+        out.flags.append(f"score is set against the fleet anchor through the unmeasured {', '.join(biases)} correction")
 
     anchor = catalog.resolve(fleet.anchor["cpu"])
     if anchor.how != "exact":
@@ -277,6 +291,8 @@ def appraise(
     rng = random.Random(seed if seed is not None else _seed(sheet, offer))
     cpus, weights = zip(*res.candidates)
     gb_price = _ram_price(sheet, top)
+    # RAM is bought in sticks, not gigabytes: a 39 GB shortfall is three 16 GB sticks.
+    module_gb = top.get("ram_module_gb", 16)
     keys = ("slots", "slots_listed", "fne", "as_listed", "idle", "load", "kwh_usd", "ram_topup")
     draws = {k: [] for k in keys}
     for _ in range(samples):
@@ -300,12 +316,15 @@ def appraise(
         draws["idle"].append(idle)
         draws["load"].append(load)
         draws["kwh_usd"].append(avg_w * HOURS_PER_YEAR / 1000 * econ["usd_per_kwh"])
-        draws["ram_topup"].append(max(0.0, slots * gib + reserve - have_gb) * gb_price)
+        short_gb = max(0.0, slots * gib + reserve - have_gb)
+        draws["ram_topup"].append(math.ceil(short_gb / module_gb) * module_gb * gb_price)
 
     years = econ["horizon_years"]
     out.cpu_slots = Interval.of(draws["slots"])
     out.fne = Interval.of(draws["fne"])
     out.fne_per_slot = Interval.of([f / s for f, s in zip(draws["fne"], draws["slots"]) if s])
+    anchor_slots = fleet.anchor.get("slots", 8)
+    out.slot_speed = Interval.of([f / s * anchor_slots for f, s in zip(draws["fne"], draws["slots"]) if s])
     if sheet.ram_gb is not None:
         out.slots_as_listed = Interval.of(draws["slots_listed"])
         out.fne_as_listed = Interval.of(draws["as_listed"])
@@ -317,7 +336,28 @@ def appraise(
     if ram_topup > 0:
         out.topups["ram"] = ram_topup
         if sheet.ram_gb is not None:
-            out.flags.append(f"{sheet.ram_gb:g} GB RAM runs short of the CPU's slots; priced the top-up")
+            sticks = round(ram_topup / (module_gb * gb_price)) if gb_price else 0
+            listed, slots = out.slots_as_listed.p50, out.cpu_slots.p50
+            kind = (sheet.ram_type or "").upper()
+            if not sheet.ram_gb:
+                out.flags.insert(
+                    0,
+                    f"no RAM included: runs 0 of {slots:g} slots as listed; using it takes "
+                    f"{sticks} x {module_gb:g} GB {kind} sticks (~${ram_topup:,.0f})".replace("  ", " "),
+                )
+            elif listed < slots / 2:
+                # Not a computer with a little RAM missing: a RAM purchase with a CPU attached.
+                out.flags.insert(
+                    0,
+                    f"RAM-starved: {sheet.ram_gb:g} GB runs {listed:g} of {slots:g} slots "
+                    f"({out.fne_as_listed.p50:.2f} FNE as listed); using the CPU takes "
+                    f"{sticks} x {module_gb:g} GB {kind} sticks (~${ram_topup:,.0f})".replace("  ", " "),
+                )
+            else:
+                out.flags.append(
+                    f"{sheet.ram_gb:g} GB RAM runs {listed:g} of {slots:g} slots; "
+                    f"priced {sticks} x {module_gb:g} GB {kind} sticks".replace("  ", " ")
+                )
 
     # Everything but the price, per valuation: a bid ceiling is the price that
     # leaves the three-year cost per FNE at a benchmark's.
@@ -346,9 +386,9 @@ def appraise(
         if sheet.ram_gb is not None:
             listed_capex = price + fixed_extras
             out.capex_as_listed = Interval.of([listed_capex] * 2)
-            out.tco_per_fne_as_listed = Interval.of(
-                [(listed_capex + pw) / f for pw, f in zip(power, draws["as_listed"]) if f > 0] or [float("inf")]
-            )
+            runs = [(listed_capex + pw) / f for pw, f in zip(power, draws["as_listed"]) if f > 0]
+            # A machine that runs nothing as listed has no as-listed cost per FNE.
+            out.tco_per_fne_as_listed = Interval.of(runs) if runs else None
     out.reference = reference(fleet)
     return out
 
@@ -384,3 +424,49 @@ def reference(fleet: Fleet) -> dict:
         "usd_per_kwh": econ["usd_per_kwh"],
         "duty_cycle": econ["duty_cycle"],
     }
+
+
+# Flags about the seller or the goods, as opposed to the estimate: they make a
+# listing under its ceiling "risky" rather than a "buy". RAM-starved is not one:
+# the ceiling already prices the sticks it needs.
+_NO_RAM = re.compile(r"\b(ram|memory|dimms?)\b", re.I)
+RISK_PREFIXES = ("low seller feedback", "seller positive", "sold ", "listing says missing")
+
+
+# Verdicts that put a listing on the shortlist.
+BUYS = ("buy", "risky")
+
+
+def slot_speed(appraisal: dict, anchor_slots: int = 8) -> float | None:
+    """A slot's speed in fleet slots (P50); captures from before `slot_speed` carry only FNE per slot."""
+    if appraisal.get("slot_speed"):
+        return appraisal["slot_speed"]["p50"]
+    per = (appraisal.get("fne_per_slot") or {}).get("p50")
+    return None if per is None else round(per * anchor_slots, 2)
+
+
+def verdict(
+    appraisal: dict, price: float | None, benchmark: str | None, min_slot_speed: float | None = None
+) -> dict | None:
+    """buy / risky / pass against a benchmark's ceiling, or None if unpriced or unscored.
+
+    "slow": slots slower than `min_slot_speed` fleet slots, which no price
+    makes a buy (the ceiling and margin are still reported).
+    """
+    ceiling = ((appraisal.get("ceilings") or {}).get(benchmark) or {}).get("usd") if benchmark else None
+    if price is None or ceiling is None:
+        return None
+    margin = ceiling - price
+    risks = [f for f in appraisal.get("flags", []) if f.startswith(RISK_PREFIXES)]
+    speed = slot_speed(appraisal)
+    out = {
+        "verdict": "pass" if margin < 0 else ("risky" if risks else "buy"),
+        "margin_usd": round(margin, 2),
+        "ceiling_usd": ceiling,
+        "benchmark": benchmark,
+        "risks": risks,
+    }
+    if min_slot_speed is not None and speed is not None and speed < min_slot_speed:
+        out["verdict"] = "slow"
+        out["reason"] = f"x{speed:.2f} a fleet slot, under the x{min_slot_speed:.2f} minimum"
+    return out

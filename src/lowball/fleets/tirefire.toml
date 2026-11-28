@@ -27,6 +27,11 @@ socket_efficiency_sd = 0.04
 # slots. It is what lets a machine running fewer actions than it has threads
 # be scored on the faster per-action speed it actually delivers.
 smt_yield = 0.16
+# The slowest slot worth buying, in fleet slots (1.0 is a slot on the anchor
+# node). A machine with slower slots adds throughput but stretches every action
+# that lands on it, and with it the build's critical path: never a buy, at any
+# price ("slow" verdict). Set 2026-11-27: nothing slower than today's slots.
+min_slot_speed = 1.0
 
 [power]
 # SPECpower systems are tuned and stripped (few DIMMs, one PSU, no spinning
@@ -49,14 +54,16 @@ desktop_platform_w = 20.0
 # shortage roughly tripled memory prices. Desktop and registered DDR4 alike sat
 # around $5.60/GB (32 GB UDIMM kits $190-260; 32 GB RDIMM median ask $179);
 # DDR5 desktop around $17/GB (32 GB kits from ~$400-480). DDR3 was not priced.
+# 2026-11-27: desktop DDR4 up to ~$7.80/GB (32 GB kits ~$250); RDIMM not re-priced.
 ssd_usd = 40.0            # prior: one used SATA/NVMe SSD for worker scratch
 nic_usd = 30.0            # a 2.5 GbE card, for a listing slower than the fleet's NIC
+ram_module_gb = 16        # top-ups are bought in whole sticks of this size (assumes free DIMM slots)
 [topup.ram_usd_per_gb]
 ddr3 = 0.5                # prior, unpriced
-ddr4 = 5.6
+ddr4 = 7.8                # 2026-11-27: 32 GB (2x16 GB) desktop kits trading ~$250
 ddr4-rdimm = 5.6
 ddr5 = 17.0
-unknown = 5.6
+unknown = 7.8             # an unstated type is almost always a desktop listing
 
 # Machines a listing is priced against. Each is appraised with the same model
 # as any listing, and a listing's bid ceiling is the price at which its

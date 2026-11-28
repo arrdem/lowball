@@ -5,6 +5,57 @@
 # a prior: wide, written down, and meant to be replaced by measurement
 # (`lowball calibrate`), not tuned until the output looks right.
 
+# Corrections shared by a whole family of SPEC submissions, applied to every
+# catalog key `match` finds (published parts and proxies alike). The error is
+# drawn once per Monte Carlo draw for the whole family, so parts inside it
+# compare to each other as before; only their standing against everything
+# else, the AMD fleet anchor above all, moves.
+
+[[bias]]
+name = "amd-desktop-spec"
+# SPEC's AMD desktop results (the 5800X and 7950X, a single submission each)
+# run low against every other SPEC submission. Everything not derived from
+# them sits well above independent results relative to the fleet's 5700G
+# anchor, which is a 5800X proxy (cpubenchmark.net PassMark; OpenBenchmarking
+# compile charts; 2026-11-27):
+#   i7-10700   model 0.83 vs PassMark 0.67   1.24x over
+#   i7-12700   model 1.72 vs ~1.20           1.43x
+#   i7-13700   model 2.05 vs 1.51            1.36x
+#   i3-12100   model 0.77 vs Blender 0.52    1.48x
+#   i7-12700K  model 1.81 vs 1.42 (median of Linux 5.10-6.8, FFmpeg,
+#              ImageMagick, MPlayer, Build2 compile times)   1.28x
+#   EPYC 7351P model 1.57 vs 1.02 (per socket)                1.54x
+#   EPYC 7551P model 1.99 vs 1.57                             1.27x
+#   Xeon Platinum 8160 model 1.92 vs 1.18                     1.63x
+# and the one measurement: bignode's 7970X, a 7950X proxy, benched at 5.19x a
+# fleet node where the SPEC-based prior said 3.7x, a 1.39x uplift (see its
+# proxy). Parts scaled off the 5800X by PassMark (the APUs, the 5950X) agree
+# with PassMark by construction. So the AMD desktop results and every proxy
+# of them are lifted by the geometric mean of the nine, x1.40, drawn once for
+# the family: they compare to each other (and bignode to the anchor) as
+# before, and every other part moves together against the anchor. Replaces an
+# Intel-desktop-only x0.74, which left servers overrated. One `lowball bench`
+# on a non-AMD-desktop box would replace it.
+# The AM5 EPYCs belong here too: same socket, same two memory channels, and
+# the same low result (the 16-core 4564P scored 103.5 to the 7950X's 104.5).
+of = [
+  "AMD Ryzen 7 5800X", "AMD Ryzen 9 7950X",
+  "AMD EPYC 4124P", "AMD EPYC 4244P", "AMD EPYC 4245P", "AMD EPYC 4344P", "AMD EPYC 4345P", "AMD EPYC 4364P",
+  "AMD EPYC 4464P", "AMD EPYC 4484PX", "AMD EPYC 4564P", "AMD EPYC 4565P", "AMD EPYC 4584PX", "AMD EPYC 4585PX",
+]
+scale = 1.40
+sd = 0.12
+
+# Rated power for SPEC-published desktop parts whose disclosures carry none.
+# Without it their power falls back to a per-year model fitted on servers.
+[[tdp]]
+name = "AMD Ryzen 7 5800X"
+tdp_w = 105
+
+[[tdp]]
+name = "AMD Ryzen 9 7950X"
+tdp_w = 170
+
 [[proxy]]
 name = "AMD Ryzen 7 5700G"
 of = "AMD Ryzen 7 5800X"
@@ -140,6 +191,926 @@ tdp_w = 65
 scale = 1.0925 # 0.95 x 1.15
 sd = 0.12
 
+# The 7th- to 11th-gen office desktops that fill the e-waste market. SPEC
+# published almost none of them. 35 W "T" derates for 4-core parts come from
+# Skylake pairs this catalog does have: i5-6500T/6500 0.91, i5-6600T/6600 0.95,
+# i7-6700T/6700 0.93, i3-6100T/6100 0.77 (2-core), i3-8100T/8100 0.98 (no
+# turbo on either). 9th gen is scaled off the published K parts on the same
+# die, which ran at 95 W.
+
+[[proxy]]
+name = "Intel Core i3-7100T"
+of = "Intel Core i3-7100"
+cores = 2
+threads = 4
+year = 2017
+tdp_w = 35
+scale = 0.8 # 2C: the i3-6100T pair, a little less clock lost
+sd = 0.1
+
+[[proxy]]
+name = "Intel Core i5-7500"
+of = "Intel Xeon E3-1225 v6"
+cores = 4
+threads = 4
+year = 2017
+tdp_w = 65
+scale = 0.95 # 65 W
+sd = 0.07
+
+[[proxy]]
+name = "Intel Core i5-7500T"
+of = "Intel Xeon E3-1225 v6"
+cores = 4
+threads = 4
+year = 2017
+tdp_w = 35
+scale = 0.865 # 0.95 x 0.91, as i5-6500T/6500
+sd = 0.1
+
+[[proxy]]
+name = "Intel Core i5-7600"
+of = "Intel Xeon E3-1225 v6"
+cores = 4
+threads = 4
+year = 2017
+tdp_w = 65
+scale = 1.0 # 65 W, 0.95 x 1.05 for 4.1 vs 3.7 GHz boost
+sd = 0.07
+
+[[proxy]]
+name = "Intel Core i5-7600T"
+of = "Intel Xeon E3-1225 v6"
+cores = 4
+threads = 4
+year = 2017
+tdp_w = 35
+scale = 0.95 # the i5-7600 x 0.95, as i5-6600T/6600
+sd = 0.1
+
+[[proxy]]
+name = "Intel Core i7-7700"
+of = "Intel Xeon E3-1270 v6"
+cores = 4
+threads = 8
+year = 2017
+tdp_w = 65
+scale = 0.95 # 65 W
+sd = 0.07
+
+[[proxy]]
+name = "Intel Core i7-7700T"
+of = "Intel Xeon E3-1270 v6"
+cores = 4
+threads = 8
+year = 2017
+tdp_w = 35
+scale = 0.88 # 0.95 x 0.93, as i7-6700T/6700
+sd = 0.1
+
+[[proxy]]
+name = "Intel Core i3-9100T"
+of = "Intel Core i3-9100"
+cores = 4
+threads = 4
+year = 2019
+tdp_w = 35
+scale = 0.9 # 3.7 vs 4.2 GHz boost; the i3-8100T pair had no turbo to lose
+sd = 0.1
+
+[[proxy]]
+name = "Intel Core i5-9500"
+of = "Intel Core i5-9600K"
+cores = 6
+threads = 6
+year = 2019
+tdp_w = 65
+scale = 0.93 # 65 W, 4.4 vs 4.6 GHz
+sd = 0.08
+
+[[proxy]]
+name = "Intel Core i5-9500T"
+of = "Intel Core i5-8600T"
+cores = 6
+threads = 6
+year = 2019
+tdp_w = 35
+scale = 0.97 # 2.2 vs 2.3 GHz base, same boost
+sd = 0.08
+
+[[proxy]]
+name = "Intel Core i5-9600"
+of = "Intel Core i5-9600K"
+cores = 6
+threads = 6
+year = 2019
+tdp_w = 65
+scale = 0.97 # 65 W
+sd = 0.08
+
+[[proxy]]
+name = "Intel Core i7-9700"
+of = "Intel Core i7-9700K"
+cores = 8
+threads = 8
+year = 2019
+tdp_w = 65
+scale = 0.92 # 8C at 65 W loses more all-core clock
+sd = 0.08
+
+[[proxy]]
+name = "Intel Core i7-9700T"
+of = "Intel Core i7-9700K"
+cores = 8
+threads = 8
+year = 2019
+tdp_w = 35
+scale = 0.75 # 8C at 35 W
+sd = 0.12
+
+[[proxy]]
+name = "Intel Core i3-10100"
+of = "Intel Xeon E-2234"
+cores = 4
+threads = 8
+year = 2020
+tdp_w = 65
+scale = 0.87 # 0.95 x 0.92 (4.3 vs 4.8 GHz)
+sd = 0.08
+
+[[proxy]]
+name = "Intel Core i3-10100T"
+of = "Intel Xeon E-2234"
+cores = 4
+threads = 8
+year = 2020
+tdp_w = 35
+scale = 0.81 # the i3-10100 x 0.93
+sd = 0.1
+
+[[proxy]]
+name = "Intel Core i5-10400"
+of = "Intel Xeon E-2236"
+cores = 6
+threads = 12
+year = 2020
+tdp_w = 65
+scale = 0.855 # 0.95 x 0.90 (4.3 vs 4.8 GHz)
+sd = 0.08
+
+[[proxy]]
+name = "Intel Core i5-10500"
+of = "Intel Xeon E-2236"
+cores = 6
+threads = 12
+year = 2020
+tdp_w = 65
+scale = 0.89 # 0.95 x 0.94 (4.5 vs 4.8 GHz)
+sd = 0.08
+
+[[proxy]]
+name = "Intel Core i5-10500T"
+of = "Intel Xeon E-2236"
+cores = 6
+threads = 12
+year = 2020
+tdp_w = 35
+scale = 0.75 # the i5-10500 x 0.84, the 6-core T rule
+sd = 0.1
+
+[[proxy]]
+name = "Intel Core i5-10600"
+of = "Intel Xeon E-2236"
+cores = 6
+threads = 12
+year = 2020
+tdp_w = 65
+scale = 0.95 # 65 W, same 4.8 GHz boost
+sd = 0.08
+
+[[proxy]]
+name = "Intel Core i5-11500"
+of = "Intel Xeon E-2336"
+cores = 6
+threads = 12
+year = 2021
+tdp_w = 65
+scale = 0.95 # 4.6 vs 4.8 GHz; 11th gen's 65 W costs little
+sd = 0.08
+
+[[proxy]]
+name = "Intel Core i5-11500T"
+of = "Intel Xeon E-2336"
+cores = 6
+threads = 12
+year = 2021
+tdp_w = 35
+scale = 0.8 # the i5-11500 x 0.84
+sd = 0.1
+
+[[proxy]]
+name = "Intel Core i7-11700T"
+of = "Intel Xeon E-2378"
+cores = 8
+threads = 16
+year = 2021
+tdp_w = 35
+scale = 0.75 # 8C at 35 W
+sd = 0.12
+
+# Raven Ridge (Zen, 2018) and Picasso (Zen+, 2019) APUs: the 4-core Ryzen
+# 3/5 G and PRO G parts in Lenovo M715q/M725s, HP 705 G4 and Dell 5055
+# e-waste. SPEC has none. Scaled, like the other Ryzen PRO APUs, off the
+# 5800X the fleet anchor shares, by PassMark against the 5700G
+# (cpubenchmark.net, 2024-2026 snapshots): 2400G 8,734 vs 24,508 (0.356),
+# PRO 2400G 8,534 (0.35), 3400G 9,230 (0.377); x0.88 for 5700G -> 5800X.
+# Not a compile benchmark, but AMD against an AMD anchor. No-SMT 4c/4t parts
+# (2200G, 3200G) take x0.78 for the missing threads and their lower clock.
+
+[[proxy]]
+name = "AMD Ryzen 5 2400G"
+of = "AMD Ryzen 7 5800X"
+cores = 4
+threads = 8
+year = 2018
+tdp_w = 65
+scale = 0.313 # 0.356 x 0.88
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen 5 PRO 2400G"
+of = "AMD Ryzen 7 5800X"
+cores = 4
+threads = 8
+year = 2018
+tdp_w = 65
+scale = 0.31 # 0.352 x 0.88
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen 5 PRO 2400GE"
+of = "AMD Ryzen 7 5800X"
+cores = 4
+threads = 8
+year = 2018
+tdp_w = 35
+scale = 0.285 # the PRO 2400G x 0.92 at 35 W (3.2 vs 3.6 GHz base)
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen 3 2200G"
+of = "AMD Ryzen 7 5800X"
+cores = 4
+threads = 4
+year = 2018
+tdp_w = 65
+scale = 0.244 # the 2400G x 0.78
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen 3 PRO 2200G"
+of = "AMD Ryzen 7 5800X"
+cores = 4
+threads = 4
+year = 2018
+tdp_w = 65
+scale = 0.242 # the PRO 2400G x 0.78
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen 5 3400G"
+of = "AMD Ryzen 7 5800X"
+cores = 4
+threads = 8
+year = 2019
+tdp_w = 65
+scale = 0.332 # 0.377 x 0.88
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen 5 PRO 3400G"
+of = "AMD Ryzen 7 5800X"
+cores = 4
+threads = 8
+year = 2019
+tdp_w = 65
+scale = 0.33 # as the 3400G
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen 5 PRO 3400GE"
+of = "AMD Ryzen 7 5800X"
+cores = 4
+threads = 8
+year = 2019
+tdp_w = 35
+scale = 0.305 # the PRO 3400G x 0.92 at 35 W
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen 3 3200G"
+of = "AMD Ryzen 7 5800X"
+cores = 4
+threads = 4
+year = 2019
+tdp_w = 65
+scale = 0.259 # the 3400G x 0.78
+sd = 0.12
+
+# First- and second-generation Threadripper (Zen, Zen+; 2017-18), which SPEC
+# never published. On the 5800X like the APUs, by PassMark against the 5700G:
+# 1950X 27,832 vs 24,500 (1.136), x0.88 for 5700G -> 5800X. Siblings follow
+# the 1950X by cores and clock, with a wider spread; the 24- and 32-core WX
+# parts gain less than their cores, since half their dies have no memory.
+
+[[proxy]]
+name = "AMD Ryzen Threadripper 1950X"
+of = "AMD Ryzen 7 5800X"
+cores = 16
+threads = 32
+year = 2017
+tdp_w = 180
+scale = 1.0 # 1.136 x 0.88
+sd = 0.1
+
+[[proxy]]
+name = "AMD Ryzen Threadripper 1920X"
+of = "AMD Ryzen 7 5800X"
+cores = 12
+threads = 24
+year = 2017
+tdp_w = 180
+scale = 0.78 # the 1950X x 12/16 cores, +3.5 vs 3.4 GHz
+sd = 0.15
+
+[[proxy]]
+name = "AMD Ryzen Threadripper 1900X"
+of = "AMD Ryzen 7 5800X"
+cores = 8
+threads = 16
+year = 2017
+tdp_w = 180
+scale = 0.55 # the 1950X x 8/16 cores, +3.8 vs 3.4 GHz
+sd = 0.15
+
+[[proxy]]
+name = "AMD Ryzen Threadripper 2950X"
+of = "AMD Ryzen 7 5800X"
+cores = 16
+threads = 32
+year = 2018
+tdp_w = 180
+scale = 1.08 # the 1950X, Zen+ at 3.5 vs 3.4 GHz
+sd = 0.15
+
+[[proxy]]
+name = "AMD Ryzen Threadripper 2920X"
+of = "AMD Ryzen 7 5800X"
+cores = 12
+threads = 24
+year = 2018
+tdp_w = 180
+scale = 0.84 # the 2950X x 12/16 cores
+sd = 0.15
+
+[[proxy]]
+name = "AMD Ryzen Threadripper 2970WX"
+of = "AMD Ryzen 7 5800X"
+cores = 24
+threads = 48
+year = 2018
+tdp_w = 250
+scale = 1.25 # 24 cores; compute dies without memory
+sd = 0.15
+
+[[proxy]]
+name = "AMD Ryzen Threadripper 2990WX"
+of = "AMD Ryzen 7 5800X"
+cores = 32
+threads = 64
+year = 2018
+tdp_w = 250
+scale = 1.38 # 32 cores; compute dies without memory
+sd = 0.15
+
+# Threadripper PRO 7000WX (Zen 4, 2023): the same silicon as bignode's
+# 7970X, whose 2.44 x 7950X was measured (see its entry), so scaled from that
+# per core. Eight memory channels to the 7970X's four help a little at 32
+# cores; the 64-core part is power-capped at 350 W. Only the 7975WX sits on the
+# measured core count; the rest carry a wider spread.
+
+[[proxy]]
+name = "AMD Ryzen Threadripper PRO 7955WX"
+of = "AMD Ryzen 9 7950X"
+cores = 16
+threads = 32
+year = 2023
+tdp_w = 350
+scale = 1.3 # 16 cores: 2.44 x 16/32, +8 channels and a higher clock per core
+sd = 0.15
+
+[[proxy]]
+name = "AMD Ryzen Threadripper PRO 7965WX"
+of = "AMD Ryzen 9 7950X"
+cores = 24
+threads = 48
+year = 2023
+tdp_w = 350
+scale = 1.92 # 24 cores: 2.44 x 24/32 x 1.05
+sd = 0.15
+
+[[proxy]]
+name = "AMD Ryzen Threadripper PRO 7975WX"
+of = "AMD Ryzen 9 7950X"
+cores = 32
+threads = 64
+year = 2023
+tdp_w = 350
+scale = 2.51 # the 7970X's measured 2.44, x1.03 for 8 channels
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen Threadripper PRO 7985WX"
+of = "AMD Ryzen 9 7950X"
+cores = 64
+threads = 128
+year = 2023
+tdp_w = 350
+scale = 4.15 # 64 cores: 2.44 x 2 x 0.85, capped at 350 W
+sd = 0.15
+
+# Off-roadmap Xeon Scalable SKUs built for cloud providers (M: Azure/OEM, CL
+# and some M: AWS), which retired fleets put on the used market in bulk.
+# SPEC never published them; each is its retail twin (same die, same cores)
+# scaled by clocks.
+
+[[proxy]]
+name = "Intel Xeon Platinum 8173M"
+of = "Intel Xeon Platinum 8176"
+cores = 28
+threads = 56
+year = 2017
+tdp_w = 165
+scale = 0.95 # 2.0/3.5 vs 2.1/3.8 GHz
+sd = 0.08
+
+[[proxy]]
+name = "Intel Xeon Platinum 8171M"
+of = "Intel Xeon Platinum 8170"
+cores = 26
+threads = 52
+year = 2017
+tdp_w = 165
+scale = 1.06 # 2.6/3.7 vs 2.1/3.7 GHz
+sd = 0.08
+
+[[proxy]]
+name = "Intel Xeon Platinum 8175M"
+of = "Intel Xeon Platinum 8160"
+cores = 24
+threads = 48
+year = 2017
+tdp_w = 240
+scale = 1.04 # 2.5/3.5 vs 2.1/3.7 GHz
+sd = 0.08
+
+[[proxy]]
+name = "Intel Xeon Platinum 8124M"
+of = "Intel Xeon Gold 6154"
+cores = 18
+threads = 36
+year = 2017
+tdp_w = 240
+scale = 0.98 # 3.0/3.5 vs 3.0/3.7 GHz
+sd = 0.08
+
+[[proxy]]
+name = "Intel Xeon Platinum 8259CL"
+of = "Intel Xeon Platinum 8260"
+cores = 24
+threads = 48
+year = 2019
+tdp_w = 210
+scale = 0.98 # 2.5/3.5 vs 2.4/3.9 GHz
+sd = 0.08
+
+[[proxy]]
+name = "Intel Xeon Platinum 8272CL"
+of = "Intel Xeon Platinum 8270"
+cores = 26
+threads = 52
+year = 2019
+tdp_w = 195
+scale = 0.95 # 2.6/3.4 vs 2.7/4.0 GHz
+sd = 0.08
+
+[[proxy]]
+name = "Intel Xeon Platinum 8275CL"
+of = "Intel Xeon Platinum 8268"
+cores = 24
+threads = 48
+year = 2019
+tdp_w = 240
+scale = 1.0 # 3.0/3.9 vs 2.9/3.9 GHz
+sd = 0.08
+
+# Cloud EPYC SKUs (Azure V, Google B): their retail twin's die and cores,
+# scaled by clocks.
+
+[[proxy]]
+name = "AMD EPYC 7V12"
+of = "AMD EPYC 7742"
+cores = 64
+threads = 128
+year = 2019
+tdp_w = 240
+scale = 1.03 # Azure: 2.45/3.3 vs 2.25/3.4 GHz
+sd = 0.08
+
+[[proxy]]
+name = "AMD EPYC 7B12"
+of = "AMD EPYC 7742"
+cores = 64
+threads = 128
+year = 2019
+tdp_w = 240
+scale = 1.0 # Google: 2.25/3.3 vs 2.25/3.4 GHz
+sd = 0.08
+
+[[proxy]]
+name = "AMD EPYC 7V13"
+of = "AMD EPYC 7713"
+cores = 64
+threads = 128
+year = 2021
+tdp_w = 240
+scale = 1.06 # Azure: 2.45/3.7 vs 2.0/3.675 GHz
+sd = 0.08
+
+# Zen 5 (2024-25), which SPEC has not published for desktops or laptops.
+# Ryzen 9000 is the same AM5 silicon as the EPYC 4005 parts SPEC did publish,
+# so each is its EPYC twin (same cores, clocks and TDP). Strix Halo (Ryzen AI
+# Max) and Strix Point (Ryzen AI 300) are scaled off the 16-core twin by
+# PassMark: the Max+ 395 at ~55,100 to the 9950X's ~65,800 (0.84); Strix
+# Point's mix of Zen 5 and slower Zen 5c cores, with a wider spread.
+# Threadripper 9000 follows bignode's measured 7970X (2.44 x 7950X), with
+# Zen 5's ~12% over Zen 4 at the same cores and power.
+
+[[proxy]]
+name = "AMD Ryzen 5 9600X"
+of = "AMD EPYC 4245P"
+cores = 6
+threads = 12
+year = 2024
+tdp_w = 65
+scale = 1.0 # the EPYC 4245P's twin
+sd = 0.06
+
+[[proxy]]
+name = "AMD Ryzen 5 9600"
+of = "AMD EPYC 4245P"
+cores = 6
+threads = 12
+year = 2025
+tdp_w = 65
+scale = 0.97 # 3.8/5.2 vs 3.9/5.4 GHz
+sd = 0.08
+
+[[proxy]]
+name = "AMD Ryzen 7 9700X"
+of = "AMD EPYC 4345P"
+cores = 8
+threads = 16
+year = 2024
+tdp_w = 65
+scale = 1.0 # the EPYC 4345P's twin
+sd = 0.06
+
+[[proxy]]
+name = "AMD Ryzen 7 9800X3D"
+of = "AMD EPYC 4345P"
+cores = 8
+threads = 16
+year = 2024
+tdp_w = 120
+scale = 1.05 # 4.7/5.2 GHz at 120 W, with V-cache
+sd = 0.1
+
+[[proxy]]
+name = "AMD Ryzen 9 9900X"
+of = "AMD EPYC 4565P"
+cores = 12
+threads = 24
+year = 2024
+tdp_w = 120
+scale = 0.78 # 12 of the 4565P's 16 cores, a little more clock each
+sd = 0.1
+
+[[proxy]]
+name = "AMD Ryzen 9 9900X3D"
+of = "AMD EPYC 4565P"
+cores = 12
+threads = 24
+year = 2025
+tdp_w = 120
+scale = 0.78 # as the 9900X
+sd = 0.1
+
+[[proxy]]
+name = "AMD Ryzen 9 9950X"
+of = "AMD EPYC 4565P"
+cores = 16
+threads = 32
+year = 2024
+tdp_w = 170
+scale = 1.0 # the EPYC 4565P's twin
+sd = 0.06
+
+[[proxy]]
+name = "AMD Ryzen 9 9950X3D"
+of = "AMD EPYC 4585PX"
+cores = 16
+threads = 32
+year = 2025
+tdp_w = 170
+scale = 1.0 # the EPYC 4585PX's twin
+sd = 0.06
+
+[[proxy]]
+name = "AMD Ryzen 9 9955HX"
+of = "AMD EPYC 4565P"
+cores = 16
+threads = 32
+year = 2025
+tdp_w = 55
+scale = 0.85 # the 9950X's cores at 55 W
+sd = 0.15
+
+[[proxy]]
+name = "AMD Ryzen AI Max+ 395"
+of = "AMD EPYC 4565P"
+cores = 16
+threads = 32
+year = 2025
+tdp_w = 120
+scale = 0.84 # PassMark 55,100 vs 65,800
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen AI Max+ PRO 395"
+of = "AMD EPYC 4565P"
+cores = 16
+threads = 32
+year = 2025
+tdp_w = 120
+scale = 0.84 # as the 395
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen AI Max 390"
+of = "AMD EPYC 4565P"
+cores = 12
+threads = 24
+year = 2025
+tdp_w = 120
+scale = 0.66 # 12 of the 395's cores
+sd = 0.15
+
+[[proxy]]
+name = "AMD Ryzen AI Max 385"
+of = "AMD EPYC 4565P"
+cores = 8
+threads = 16
+year = 2025
+tdp_w = 120
+scale = 0.47 # 8 of the 395's cores
+sd = 0.15
+
+[[proxy]]
+name = "AMD Ryzen AI 9 HX 375"
+of = "AMD EPYC 4565P"
+cores = 12
+threads = 24
+year = 2024
+tdp_w = 54
+scale = 0.55 # 4 Zen 5 + 8 Zen 5c at 28-54 W
+sd = 0.18
+
+[[proxy]]
+name = "AMD Ryzen AI 9 HX 370"
+of = "AMD EPYC 4565P"
+cores = 12
+threads = 24
+year = 2024
+tdp_w = 54
+scale = 0.53 # 4 Zen 5 + 8 Zen 5c at 28-54 W
+sd = 0.18
+
+[[proxy]]
+name = "AMD Ryzen AI 9 365"
+of = "AMD EPYC 4565P"
+cores = 10
+threads = 20
+year = 2024
+tdp_w = 54
+scale = 0.45 # 4 Zen 5 + 6 Zen 5c
+sd = 0.18
+
+[[proxy]]
+name = "AMD Ryzen AI 7 350"
+of = "AMD EPYC 4565P"
+cores = 8
+threads = 16
+year = 2025
+tdp_w = 54
+scale = 0.38 # 4 Zen 5 + 4 Zen 5c
+sd = 0.18
+
+[[proxy]]
+name = "AMD Ryzen AI 5 340"
+of = "AMD EPYC 4565P"
+cores = 6
+threads = 12
+year = 2025
+tdp_w = 54
+scale = 0.3 # 3 Zen 5 + 3 Zen 5c
+sd = 0.18
+
+[[proxy]]
+name = "AMD Ryzen Threadripper 9960X"
+of = "AMD Ryzen 9 7950X"
+cores = 24
+threads = 48
+year = 2025
+tdp_w = 350
+scale = 2.13 # 24 cores: the 9970X x 0.78
+sd = 0.15
+
+[[proxy]]
+name = "AMD Ryzen Threadripper 9970X"
+of = "AMD Ryzen 9 7950X"
+cores = 32
+threads = 64
+year = 2025
+tdp_w = 350
+scale = 2.73 # the 7970X's measured 2.44 x 1.12
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen Threadripper 9980X"
+of = "AMD Ryzen 9 7950X"
+cores = 64
+threads = 128
+year = 2025
+tdp_w = 350
+scale = 4.78 # 64 cores, capped at 350 W: the 9970X x 1.75
+sd = 0.15
+
+[[proxy]]
+name = "AMD Ryzen Threadripper PRO 9955WX"
+of = "AMD Ryzen 9 7950X"
+cores = 16
+threads = 32
+year = 2025
+tdp_w = 350
+scale = 1.46 # the 7955WX's 1.30 x 1.12
+sd = 0.15
+
+[[proxy]]
+name = "AMD Ryzen Threadripper PRO 9965WX"
+of = "AMD Ryzen 9 7950X"
+cores = 24
+threads = 48
+year = 2025
+tdp_w = 350
+scale = 2.15 # the 7965WX's 1.92 x 1.12
+sd = 0.15
+
+[[proxy]]
+name = "AMD Ryzen Threadripper PRO 9975WX"
+of = "AMD Ryzen 9 7950X"
+cores = 32
+threads = 64
+year = 2025
+tdp_w = 350
+scale = 2.81 # the 7975WX's 2.51 x 1.12
+sd = 0.12
+
+[[proxy]]
+name = "AMD Ryzen Threadripper PRO 9985WX"
+of = "AMD Ryzen 9 7950X"
+cores = 64
+threads = 128
+year = 2025
+tdp_w = 350
+scale = 4.65 # the 7985WX's 4.15 x 1.12
+sd = 0.15
+
+[[proxy]]
+name = "AMD Ryzen Threadripper PRO 9995WX"
+of = "AMD Ryzen 9 7950X"
+cores = 96
+threads = 192
+year = 2025
+tdp_w = 350
+scale = 6.0 # 96 cores at 350 W; the least certain
+sd = 0.2
+
+# 12th-gen i3/i5 are P-core only: the Raptor Lake E-2400 sibling at the same
+# core count, x0.95 for 65 W and a further clock ratio for Alder Lake's lower
+# all-core boost against the Xeon's 5.0 GHz. Variation menus name these only by
+# tier ("i5-12th Gen"), so each family is a mix of its parts.
+
+[[proxy]]
+name = "Intel Core i3-12100"
+of = "Intel Xeon E-2434"
+cores = 4
+threads = 8
+year = 2022
+tdp_w = 60
+scale = 0.817 # 4P: 0.95 x 0.86 (4.3 vs 5.0 GHz)
+sd = 0.12
+
+[[proxy]]
+name = "Intel Core i5-12400"
+of = "Intel Xeon E-2436"
+cores = 6
+threads = 12
+year = 2022
+tdp_w = 65
+scale = 0.836 # 6P: 0.95 x 0.88 (4.4 vs 5.0 GHz)
+sd = 0.12
+
+[[proxy]]
+name = "Intel Core i5-12500"
+of = "Intel Xeon E-2436"
+cores = 6
+threads = 12
+year = 2022
+tdp_w = 65
+scale = 0.874 # 6P: 0.95 x 0.92 (4.6 vs 5.0 GHz)
+sd = 0.12
+
+[[proxy]]
+name = "Intel Core i5-12600"
+of = "Intel Xeon E-2436"
+cores = 6
+threads = 12
+year = 2022
+tdp_w = 65
+scale = 0.912 # 6P: 0.95 x 0.96 (4.8 vs 5.0 GHz)
+sd = 0.12
+
+[[proxy]]
+name = "Intel Core i3-12100T"
+of = "Intel Xeon E-2434"
+cores = 4
+threads = 8
+year = 2022
+tdp_w = 35
+scale = 0.8 # 4P at 35 W: 0.86 clock x 0.93, the 4-core T rule
+sd = 0.12
+
+[[proxy]]
+name = "Intel Core i5-12400T"
+of = "Intel Xeon E-2436"
+cores = 6
+threads = 12
+year = 2022
+tdp_w = 35
+scale = 0.74 # 6P at 35 W: 0.88 clock x 0.84, the 6-core T rule
+sd = 0.12
+
+[[proxy]]
+name = "Intel Core i5-12500T"
+of = "Intel Xeon E-2436"
+cores = 6
+threads = 12
+year = 2022
+tdp_w = 35
+scale = 0.773 # 6P at 35 W: 0.92 clock x 0.84
+sd = 0.12
+
+[[proxy]]
+name = "Intel Core i5-12600T"
+of = "Intel Xeon E-2436"
+cores = 6
+threads = 12
+year = 2022
+tdp_w = 35
+scale = 0.806 # 6P at 35 W: 0.96 clock x 0.84
+sd = 0.12
+
+[[proxy]]
+name = "Intel Core i7-12700T"
+of = "Intel Xeon E-2488"
+cores = 12
+threads = 20
+year = 2022
+tdp_w = 35
+scale = 0.805 # 8P + 4E at 35 W: 1.15 x 0.70, between the 8-core 0.75 and 8P+8E 0.65
+sd = 0.12
+
 [[proxy]]
 name = "Intel Core i7-13700"
 of = "Intel Xeon E-2488"
@@ -160,6 +1131,89 @@ tdp_w = 35
 scale = 0.845 # 1.30 x 0.65
 sd = 0.15
 
+# The rest of AM4 Zen 3, still sold new, on the 5800X like the anchor. The
+# Cezanne parts (5700, 5500) are the 5700G's silicon with graphics off.
+
+[[proxy]]
+name = "AMD Ryzen 5 5600X"
+of = "AMD Ryzen 7 5800X"
+cores = 6
+threads = 12
+year = 2020
+tdp_w = 65
+scale = 0.76 # 6 of the 5800X's 8 cores, same clocks
+sd = 0.08
+
+[[proxy]]
+name = "AMD Ryzen 7 5700X"
+of = "AMD Ryzen 7 5800X"
+cores = 8
+threads = 16
+year = 2022
+tdp_w = 65
+scale = 0.93 # the 5800X held to 65 W
+sd = 0.08
+
+[[proxy]]
+name = "AMD Ryzen 7 5800XT"
+of = "AMD Ryzen 7 5800X"
+cores = 8
+threads = 16
+year = 2024
+tdp_w = 105
+scale = 1.02 # 4.8 vs 4.7 GHz boost
+sd = 0.08
+
+[[proxy]]
+name = "AMD Ryzen 7 5800X3D"
+of = "AMD Ryzen 7 5800X"
+cores = 8
+threads = 16
+year = 2022
+tdp_w = 105
+scale = 0.98 # lower clocks, 96 MB L3
+sd = 0.1
+
+[[proxy]]
+name = "AMD Ryzen 7 5700"
+of = "AMD Ryzen 7 5800X"
+cores = 8
+threads = 16
+year = 2023
+tdp_w = 65
+scale = 0.88 # the 5700G without graphics
+sd = 0.08
+
+[[proxy]]
+name = "AMD Ryzen 5 5500"
+of = "AMD Ryzen 7 5800X"
+cores = 6
+threads = 12
+year = 2022
+tdp_w = 65
+scale = 0.63 # 6 Cezanne cores at 4.2 GHz: 0.88 x 0.75 x 0.95
+sd = 0.1
+
+[[proxy]]
+name = "AMD Ryzen 9 5900X"
+of = "AMD Ryzen 7 5800X"
+cores = 12
+threads = 24
+year = 2020
+tdp_w = 105
+scale = 1.34 # 12 of the 5950X's 16 cores, more power each: 1.70 x 0.75 x 1.05
+sd = 0.08
+
+[[proxy]]
+name = "AMD Ryzen 9 5900XT"
+of = "AMD Ryzen 7 5800X"
+cores = 16
+threads = 32
+year = 2024
+tdp_w = 105
+scale = 1.65 # the 5950X at 3.3 vs 3.4 GHz base
+sd = 0.08
+
 [[proxy]]
 name = "AMD Ryzen 9 5950X"
 of = "AMD Ryzen 7 5800X"
@@ -170,6 +1224,49 @@ tdp_w = 105
 # Twice the 5800X's cores at a lower all-core clock, on the same two channels.
 scale = 1.70
 sd = 0.12
+
+# The 65 W G parts beside their 35 W GE twins: without them a listing's
+# "5750G" fell back to the 5750GE, scoring a full-power chip as a 35 W one.
+
+[[proxy]]
+name = "AMD Ryzen 7 PRO 5750G"
+of = "AMD Ryzen 7 5800X"
+cores = 8
+threads = 16
+year = 2021
+tdp_w = 65
+scale = 0.88 # the fleet's 5700G, PRO
+sd = 0.08
+
+[[proxy]]
+name = "AMD Ryzen 5 PRO 5650G"
+of = "AMD Ryzen 7 5800X"
+cores = 6
+threads = 12
+year = 2021
+tdp_w = 65
+scale = 0.66 # 6 of the 5700G's 8 cores
+sd = 0.08
+
+[[proxy]]
+name = "AMD Ryzen 5 5600G"
+of = "AMD Ryzen 7 5800X"
+cores = 6
+threads = 12
+year = 2021
+tdp_w = 65
+scale = 0.66 # 6 of the 5700G's 8 cores
+sd = 0.08
+
+[[proxy]]
+name = "AMD Ryzen 7 PRO 4750G"
+of = "AMD Ryzen 7 5800X"
+cores = 8
+threads = 16
+year = 2020
+tdp_w = 65
+scale = 0.725 # the 4750GE's 0.616 without its 35 W cap (/0.85)
+sd = 0.08
 
 [[proxy]]
 name = "AMD Ryzen 7 PRO 5750GE"
@@ -231,3 +1328,46 @@ tdp_w = 35
 # 2 Zen 4 + 4 Zen 4c cores at 35 W, on the 6-core Zen 4 EPYC.
 scale = 0.75
 sd = 0.12
+
+# 13th/14th gen additions seen on live listings. Same P-core sibling and the same
+# E-core credit rule as above: +30% for 8 E-cores, +45% for 12.
+
+[[proxy]]
+name = "Intel Core i5-13500"
+of = "Intel Xeon E-2436"
+cores = 14
+threads = 20
+year = 2023
+tdp_w = 65
+scale = 1.235 # 6P + 8E: 0.95 x 1.30
+sd = 0.12
+
+[[proxy]]
+name = "Intel Core i5-14500"
+of = "Intel Xeon E-2436"
+cores = 14
+threads = 20
+year = 2024
+tdp_w = 65
+scale = 1.26 # 6P + 8E at a slightly higher clock than the 13500
+sd = 0.12
+
+[[proxy]]
+name = "Intel Core i7-14700"
+of = "Intel Xeon E-2488"
+cores = 20
+threads = 28
+year = 2024
+tdp_w = 65
+scale = 1.45 # 8P + 12E
+sd = 0.13
+
+[[proxy]]
+name = "Intel Core i7-14700T"
+of = "Intel Xeon E-2488"
+cores = 20
+threads = 28
+year = 2024
+tdp_w = 35
+scale = 0.94 # 1.45 x 0.65, the 16-core 35 W derate
+sd = 0.15

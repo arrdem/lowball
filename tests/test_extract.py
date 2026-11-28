@@ -52,7 +52,7 @@ def test_ground_drops_invented_fields():
     sheet, warnings = ground(data, SOURCE)
     assert sheet.cpu == "Intel Xeon E5-2680 v4"
     assert sheet.ram_gb is None and sheet.nic_gbps is None
-    assert len(warnings) == 2 and all(w.startswith("dropped ") for w in warnings)
+    assert len(warnings) == 2 and all(w.startswith("ignored ") for w in warnings)
 
 
 def test_extract_request_shape():
@@ -78,3 +78,19 @@ def test_extract_request_shape():
     assert body["response_format"]["json_schema"]["strict"] is True
     assert "transcriber" in body["messages"][0]["content"]
     assert body["messages"][1]["content"] == SOURCE
+
+
+def test_an_elided_quote_is_grounded_piece_by_piece():
+    text = (
+        "Seller Notes: CPU Only - no RAM, GPU, or storage included. No HBA. Inner rails only; outer rails not included."
+    )
+    data = {
+        "missing": ["ram", "outer rails"],
+        "evidence": {"missing": "no RAM, GPU, or storage included. ... outer rails not included."},
+    }
+    sheet, warnings = ground(data, text)
+    assert sheet.missing == ["ram", "outer rails"] and warnings == []
+    # Out of order, or a piece that isn't there: not grounded.
+    for quote in ("outer rails not included ... no RAM", "no RAM ... no SSD included"):
+        sheet, warnings = ground({"missing": ["ram"], "evidence": {"missing": quote}}, text)
+        assert sheet.missing == [] and warnings
